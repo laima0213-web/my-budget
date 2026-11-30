@@ -403,6 +403,56 @@ var Core = (function () {
     };
   }
 
+  /* ---------- 오늘 남은 돈 (하루치) ----------
+     이번 달 예산에서 지금까지 쓴 돈을 빼고, 남은 날짜로 나눠 '오늘 하루 쓸 수 있는 돈'을 냅니다.
+       · 오늘 하루치   = (예산 − 어제까지 쓴 돈) ÷ 남은 날짜(오늘 포함)
+       · 오늘 남은 돈  = 오늘 하루치 − 오늘 쓴 돈
+     · 기본은 고정비를 빼고(변동지출) 계산합니다 — 이미 나가는 고정비까지 하루치에 섞이지 않게.
+       settings.budgetBasis 가 'all' 이면 고정비까지 넣어 계산합니다.
+     · 고정비인지 아닌지는 '이번 달 거래에 이미 들어간 고정비'(fixedPlan 의 dup)로 판정합니다.
+     · 이번 달이 아닌 달은 '오늘'을 셀 수 없어 isCurrent=false 로 돌려줍니다. */
+  function haruchi(S, ym, today) {
+    today = today || todayStr();
+    var set = (S && S.settings) || {};
+    var st = stats(S, ym), B = num(set.monthBudget);
+    var basis = set.budgetBasis === 'all' ? 'all' : 'var';
+    var dim = daysInMonth(ym), isCur = ymOf(today) === ym;
+    var day = isCur ? parseInt(today.slice(8, 10), 10) : 0;
+    var plan = fixedPlan(S, ym), fixedIds = {}, fixedAmt = 0, i;
+    for (i = 0; i < plan.length; i++) {
+      var p = plan[i];
+      if (p.dup && p.dupTx) { fixedIds[p.dupTx.id] = 1; fixedAmt += Math.abs(num(p.dupTx.amount)); }
+    }
+    var spentAll = st.real, spentVar = st.real - fixedAmt;
+    var todayAll = 0, todayVar = 0, list = isCur ? txOf(S, ym) : [];
+    for (i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (String(t.date) !== today) continue;
+      if (!(OUTGOING[t.kind] || t.kind === '카드할인')) continue;
+      todayAll += num(t.amount);
+      if (!fixedIds[t.id]) todayVar += num(t.amount);
+    }
+    var spent = basis === 'all' ? spentAll : spentVar;
+    var todaySpent = basis === 'all' ? todayAll : todayVar;
+    var daysLeft = isCur ? (dim - day + 1) : dim;
+    var before = spent - todaySpent;
+    var allowance = (B > 0 && daysLeft > 0) ? (B - before) / daysLeft : 0;
+    var left = allowance - todaySpent;
+    var state = 'none';
+    if (B > 0) {
+      if (B - spent < 0 || left < 0) state = 'over';
+      else if (allowance <= 0) state = 'tight';
+      else if (left / allowance < 0.3) state = 'tight';
+      else state = 'free';
+    }
+    return {
+      ym: ym, today: today, isCurrent: isCur, days: dim, day: day, daysLeft: daysLeft,
+      budget: B, basis: basis, spent: spent, spentAll: spentAll, spentVar: spentVar, fixedAmt: fixedAmt,
+      todaySpent: todaySpent, todayAllowance: allowance, todayLeft: left, monthLeft: B - spent,
+      pct: B > 0 ? spent / B : 0, state: state
+    };
+  }
+
   /* ---------- 표 내보내기용 ---------- */
   function monthRows(S, ym) {
     var list = txOf(S, ym).slice();
@@ -418,7 +468,8 @@ var Core = (function () {
     catTx: catTx, methodTx: methodTx, trend: trend,
     yearTable: yearTable, yearCatTotals: yearCatTotals, yearsInData: yearsInData,
     assetMonths: assetMonths, assetRow: assetRow, assetSeries: assetSeries, latestNetWorth: latestNetWorth,
-    issues: issues, fixedPlan: fixedPlan, monthRows: monthRows, monthCalendar: monthCalendar
+    issues: issues, fixedPlan: fixedPlan, monthRows: monthRows, monthCalendar: monthCalendar,
+    haruchi: haruchi
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Core;

@@ -502,3 +502,68 @@ nav.bottom .ic svg{display:block}
   .donutbox{max-width:300px}
   .dlist{max-width:420px;margin:0 auto}
 }
+
+/* ============================================================
+   요약 맨 위 · 오늘 남은 돈 (하루치)
+   깔끔한 어른용 모던 카드 — 유아틱 그림 없이 큰 숫자·한 줄 요약·진행률 막대
+   ============================================================ */
+.haru{
+  margin:0 0 12px;padding:15px 15px 13px;
+  background:linear-gradient(180deg,#FFFDFB 0%,#FFF6EE 100%);
+  border:1px solid #F0E4D6;border-radius:20px;
+  box-shadow:0 12px 26px -20px rgba(92,64,44,.5), 0 1px 2px rgba(92,64,44,.05);
+}
+.haru-top{display:flex;align-items:center;gap:6px;min-height:22px}
+.haru-title{font-size:12.5px;font-weight:800;color:#6B7A6F;letter-spacing:-.2px}
+.haru-basis{
+  margin-left:1px;display:inline-flex;align-items:center;gap:3px;
+  font-size:10.5px;font-weight:800;line-height:1;letter-spacing:-.2px;
+  color:#9A7358;background:#FDF1E6;border:1px solid #F3E1D0;border-radius:999px;padding:4px 7px;
+}
+.haru-basis .ico{opacity:.7}
+.haru-basis:active{transform:scale(.96)}
+.haru-badge{
+  margin-left:auto;display:inline-flex;align-items:center;gap:4px;
+  font-size:10.5px;font-weight:800;line-height:1;letter-spacing:-.2px;
+  border-radius:999px;padding:5px 9px;white-space:nowrap;
+}
+.haru-badge i{width:5px;height:5px;border-radius:99px;background:currentColor;flex:0 0 auto}
+.haru-badge.free{background:#E4F3EA;color:#2F5741}
+.haru-badge.tight{background:#FBEFD7;color:#8A5F12}
+.haru-badge.over{background:#FCE5DE;color:#AE4229}
+.haru-badge.none{background:#F1EDE4;color:#8A8677}
+.haru-val{
+  margin-top:5px;font-size:34px;font-weight:800;line-height:1.08;letter-spacing:-1.4px;
+  color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.haru-val small{font-size:16px;font-weight:700;letter-spacing:-.4px;margin-left:2px;color:#66736A}
+.haru-val.over{color:#BE4A2F}
+.haru-sub{margin-top:3px;font-size:12px;color:#7A877E;letter-spacing:-.15px;word-break:keep-all}
+.haru-sub b{font-weight:800;color:#3E4A42;font-variant-numeric:tabular-nums}
+.haru-bar{margin-top:12px;height:9px;border-radius:99px;background:#F1E7DA;overflow:hidden}
+.haru-bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#EF9578,#D06A4E);transition:width .25s}
+.haru-bar>i.over{background:linear-gradient(90deg,#D9705A,#B23F28)}
+.haru-foot{display:flex;align-items:center;gap:6px;margin-top:9px;font-size:11px;color:#7A877E;letter-spacing:-.2px}
+.haru-foot .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.haru-foot b{font-weight:800;color:#454F48;font-variant-numeric:tabular-nums}
+.haru-foot b.pc{color:#C0553A}
+.haru-edit{
+  width:26px;height:26px;flex:0 0 auto;border-radius:9px;display:grid;place-items:center;
+  background:#fff;border:1px solid #EFE3D6;color:#8A7A6C;font-size:12px;line-height:1;
+}
+.haru-edit:active{transform:scale(.94)}
+.haru-edit .ico{display:block}
+.haru-hint{margin:7px 0 0;font-size:10px;color:#A9A296;letter-spacing:-.2px;word-break:keep-all}
+/* 예산을 아직 정하지 않았을 때 */
+.haru.set .haru-set{margin:8px 0 0;font-size:12.5px;line-height:1.5;color:#5C6B60;word-break:keep-all}
+.haru.set .haru-foot{margin-top:8px}
+.haru-setbtn{
+  width:100%;margin-top:11px;padding:11px;border-radius:13px;
+  background:linear-gradient(160deg,#E4795B,#C9553A);color:#fff;
+  font-size:13px;font-weight:800;letter-spacing:-.2px;box-shadow:0 8px 16px -12px rgba(180,70,45,.9);
+}
+.haru-setbtn:active{transform:scale(.99)}
+@media (max-width:359px){
+  .haru-val{font-size:30px}
+  .haru-sub{font-size:11.5px}
+}
