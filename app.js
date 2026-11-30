@@ -189,7 +189,8 @@
         monthBudget: 0,
         budgetBasis: 'var',   /* 오늘 남은 돈: 'var' 고정비 빼고(기본) · 'all' 고정비 포함 */
         assetCols: ['입출금·현금', '예금·적금', '투자(주식·펀드)', '연금', '기타 자산'],
-        assetStart: Core.ymOf(Core.todayStr())
+        assetStart: Core.ymOf(Core.todayStr()),
+        hiddenCats: []       /* 설정에 없는 분류 중 '목록에서 숨기기'로 감춘 이름 (거래는 그대로) */
       },
       /* updatedAt 을 0 으로 두는 이유:
          로그인 전(빈 화면) 상태가 '지금 시각'을 들고 있으면, 클라우드보다 최신이라고 판단해
@@ -216,6 +217,7 @@
     out.settings.assetCols = (out.settings.assetCols || base.settings.assetCols).slice();
     out.settings.monthBudget = Core.num(out.settings.monthBudget);
     out.settings.budgetBasis = out.settings.budgetBasis === 'all' ? 'all' : 'var';
+    out.settings.hiddenCats = (out.settings.hiddenCats || []).slice();
     out.tx = arrOf(out.tx).map(function (t) {
       return { id: t.id || uid(), date: t.date, kind: t.kind || '지출', cat: t.cat || '', item: t.item || '',
         amount: Core.num(t.amount), method: t.method || '', memo: t.memo || '' };
@@ -812,17 +814,20 @@
         ? '<span class="bar"><i class="' + (r.useRate > 1 ? 'over' : '') + '" style="width:' + Math.min(100, Math.max(2, r.useRate * 100)) + '%"></i></span>'
         : (shareW ? '<span class="bar share"><i style="width:' + shareW.toFixed(1) + '%"></i></span>' : '');
       var open = !!ui.openCats[r.name];
-      out.push('<button class="row rowtap' + (open ? ' open' : '') + '" data-act="sum-cat" data-cat="' + esc(r.name) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+      /* 설정에 없는 분류는 펼치는 대신 '정리' 화면으로 — 옮기기(합치기)·숨기기·지우기를 거기서 고릅니다 */
+      out.push('<button class="row rowtap' + (open && !r.unknown ? ' open' : '') + '" data-act="' + (r.unknown ? 'catclean' : 'sum-cat') + '" data-cat="' + esc(r.name) + '"' +
+        (r.unknown ? ' aria-label="' + esc(r.name) + ' 설정에 없는 분류 정리"' : ' aria-expanded="' + (open ? 'true' : 'false') + '"') + '>' +
         '<span class="l1">' +
         '<span class="nm">' + esc(r.name) + (r.unknown ? ' <span class="badge warn">설정에 없음</span>' : '') + '</span>' +
         '<span class="pc num' + (r.now ? '' : ' zero') + '">' + shareLabel(share) + '</span>' +
         '<span class="amt num">' + Core.money(r.now) + '</span>' +
-        '<span class="chev" aria-hidden="true">' + (open ? '▾' : '▸') + '</span></span>' +
+        '<span class="chev' + (r.unknown ? ' clean' : '') + '" aria-hidden="true">' + (r.unknown ? '정리' : (open ? '▾' : '▸')) + '</span></span>' +
         '<span class="l2">' + bar +
         '<span class="meta">' + esc(meta) + '</span></span></button>');
-      if (open) out.push(detailRows(Core.catTx(S, ym, r.name), 'cat'));
+      if (open && !r.unknown) out.push(detailRows(Core.catTx(S, ym, r.name), 'cat'));
     });
     if (cats.length > 8) out.push('<button class="btn ghost sm" data-act="catall" style="margin-top:8px">' + (ui.catAll ? '접기' : '분류 ' + cats.length + '개 모두 보기') + '</button>');
+    if (hiddenCatNames().length) out.push('<button class="chip mini" data-act="cathidden" style="margin-top:8px">숨긴 분류 ' + hiddenCatNames().length + '개 · 다시 보기</button>');
     out.push('<div class="totrow"><span>지출 합계</span><span class="muted tiny">카드할인 ' + Core.signed(st.discount) + '</span><span class="amt num">' + Core.money(st.real) + '</span></div>');
     out.push('</div>');
     if (!cats.some(function (r) { return r.budget; })) out.push('<p class="hint">막대는 이번 달 지출 중 이 분류가 차지하는 비중이에요. 설정에서 분류별 월 예산을 넣으면 예산 사용률 막대로 바뀝니다.</p>');
@@ -935,6 +940,108 @@
     if (!box) return;
     var rect = box.getBoundingClientRect(), limit = window.innerHeight - 76;
     if (rect.top < 56 || (opening && rect.bottom > limit)) window.scrollTo(0, Math.max(0, y + rect.top - 62));
+  }
+
+  /* ---------- 설정에 없는 분류 정리 (합치기 · 숨기기 · 거래 지우기) ----------
+     설정에서 분류를 지우거나 이름을 바꾸면, 예전 거래에 남은 이름이 '설정에 없음'으로 남습니다.
+     그 줄을 눌러 (1) 같은 뜻의 분류로 합치기 (2) 목록에서만 숨기기 (3) 거래 지우기 중에 고르게 합니다.
+     기본은 거래를 잃지 않는 '합치기'이고, 지우기는 건수·금액을 보여 준 뒤 한 번 더 물어봅니다. */
+  function hiddenCatNames() {
+    var hid = S.settings.hiddenCats || [];
+    return hid.filter(function (n) {
+      return (S.tx || []).some(function (t) { return (t.cat || '(분류 없음)') === n; });
+    });
+  }
+
+  /* '경조사비' → '경조사비,모임회비' 처럼 이름이 겹치는 분류를 먼저 찾아 줍니다 */
+  function guessCat(name) {
+    var n = String(name).replace(/\s+/g, ''), parts = n.split(',').filter(Boolean), hit = null;
+    S.settings.expCats.forEach(function (c) {
+      if (hit) return;
+      var cn = String(c.name).replace(/\s+/g, '');
+      if (cn === n) { hit = c.name; return; }
+      if (parts.length && parts.every(function (p) { return cn.indexOf(p) >= 0; })) { hit = c.name; return; }
+      if (cn.indexOf(n) >= 0 || n.indexOf(cn) >= 0) hit = c.name;
+    });
+    return hit;
+  }
+  function ymLb(m) { return m.slice(0, 4) + '년 ' + parseInt(m.slice(5, 7), 10) + '월'; }
+  function closeSheet(el) { var w = el && el.closest ? el.closest('.sheetwrap') : null; if (w && w.close) w.close(); }
+
+  function openCatCleanSheet(name) {
+    var w = sheet('‘' + name + '’ 정리', '');
+    drawCatClean(w, name);
+    return w;
+  }
+
+  function drawCatClean(w, name) {
+    var use = Core.catUsage(S, name), guess = guessCat(name), h = [];
+    var list = (S.tx || []).filter(function (t) { return (t.cat || '(분류 없음)') === name; })
+      .sort(function (a, b) { return (a.date < b.date ? -1 : a.date > b.date ? 1 : 0); });
+
+    h.push('<p class="cleanlead">설정의 지출 분류에 없는 이름이에요.<br>' +
+      '<b>' + use.count + '건 · ' + Core.money(use.sum) + '원</b>' +
+      (use.months.length ? ' <span class="muted tiny">' + use.months.map(ymLb).join(' · ') + '</span>' : '') + '</p>');
+
+    if (list.length) {
+      h.push('<div class="cleanlines">');
+      list.slice(0, 8).forEach(function (t) {
+        h.push('<button class="cl" data-act="catfix" data-v="' + esc(t.id) + '" aria-label="' + esc(t.item || '이 거래') + ' 고치기">' +
+          '<span class="d num">' + esc(String(t.date).slice(5).replace('-', '/')) + '</span>' +
+          '<span class="i">' + esc(t.item || '(항목 없음)') + (t.method ? ' <span class="muted tiny">' + esc(t.method) + '</span>' : '') + '</span>' +
+          '<span class="a num">' + Core.money(t.amount) + '</span>' +
+          '<span class="fix" aria-hidden="true">고치기 ›</span></button>');
+      });
+      if (list.length > 8) h.push('<div class="cl more">외 ' + (list.length - 8) + '건</div>');
+      h.push('</div>');
+    }
+
+    if (guess) {
+      h.push('<button class="btn" data-act="catmerge" data-cat="' + esc(name) + '" data-to="' + esc(guess) + '">‘' + esc(guess) + '’ 로 합치기</button>');
+      h.push('<p class="hint">이 이름으로 적힌 거래 ' + use.count + '건의 분류 이름만 바뀌고, 금액·날짜·메모는 그대로 남아요.</p>');
+    }
+    var others = S.settings.expCats.map(function (c) { return c.name; }).filter(function (n) { return n !== guess; });
+    if (others.length) {
+      h.push('<div class="field" style="margin-top:14px"><label>' + (guess ? '다른 분류로 합치기' : '분류로 합치기') + '</label>' +
+        '<div class="cleanpick"><select id="cleanTo">' + others.map(function (n) {
+          return '<option value="' + esc(n) + '">' + esc(n) + '</option>';
+        }).join('') + '</select><button class="btn sm" data-act="catmergepick" data-cat="' + esc(name) + '">합치기</button></div></div>');
+    }
+    h.push('<p class="hint">‘목록에서 숨기기’는 이 줄만 감추고 거래·합계는 그대로예요. ‘거래 지우기’는 거래 자체를 지워요.</p>');
+    h.push('<div class="btnrow"><button class="btn ghost" data-act="cathide" data-cat="' + esc(name) + '">목록에서 숨기기</button>' +
+      '<button class="btn danger-ghost" data-act="catwipeask" data-cat="' + esc(name) + '">거래 지우기</button></div>');
+    w.body.innerHTML = h.join('');
+  }
+
+  function drawCatWipe(w, name) {
+    var use = Core.catUsage(S, name);
+    w.body.innerHTML = '<div class="cleanwipe"><p><b>‘' + esc(name) + '’</b>로 적힌 거래 <b>' + use.count + '건</b>을 지울까요?</p>' +
+      '<p class="tiny">합계 ' + Core.money(use.sum) + '원 · 이 달 합계와 분류 금액이 그만큼 줄고, 되돌릴 수 없어요.</p></div>' +
+      '<div class="btnrow"><button class="btn ghost" data-act="catcleanback" data-cat="' + esc(name) + '">취소</button>' +
+      '<button class="btn danger" data-act="catwipego" data-cat="' + esc(name) + '">지우기</button></div>';
+  }
+
+  function openHiddenCatsSheet() {
+    var names = hiddenCatNames(), h = ['<p class="hint" style="margin-top:0">목록에서만 감춘 분류예요. 거래와 합계는 그대로 들어 있어요.</p>'];
+    if (!names.length) h.push('<div class="empty">숨긴 분류가 없어요</div>');
+    names.forEach(function (n) {
+      var use = Core.catUsage(S, n);
+      h.push('<div class="hiddenrow"><span class="hi"><b>' + esc(n) + '</b><span class="tiny muted"> ' + use.count + '건 · ' + Core.money(use.sum) + '원</span></span>' +
+        '<button class="btn sm" data-act="catunhide" data-cat="' + esc(n) + '">다시 보이기</button></div>');
+    });
+    sheet('숨긴 분류', h.join(''));
+  }
+
+  function doCatMerge(name, to, el) {
+    if (!to || to === name) return;
+    var n = 0;
+    (S.tx || []).forEach(function (t) { if ((t.cat || '(분류 없음)') === name) { t.cat = to; n++; } });
+    (S.fixed || []).forEach(function (f) { if ((f.cat || '') === name) f.cat = to; });
+    S.settings.hiddenCats = (S.settings.hiddenCats || []).filter(function (x) { return x !== name; });
+    save({ render: false });
+    closeSheet(el);
+    render();
+    toast('‘' + name + '’ ' + n + '건을 ‘' + to + '’로 합쳤어요');
   }
 
   /* ---------- 차트: 월별 막대 ---------- */
@@ -1973,6 +2080,50 @@
     caladd: function (v) { openTxSheet(null, v); },
     catall: function () { ui.catAll = !ui.catAll; render(); },
     'sum-cat': function (v, el) { toggleSumRow('openCats', el.getAttribute('data-cat'), 'sum-cat', 'data-cat'); },
+    /* 설정에 없는 분류 정리 */
+    catclean: function (v, el) { openCatCleanSheet(el.getAttribute('data-cat')); },
+    catcleanback: function (v, el) { drawCatClean(el.closest('.sheetwrap'), el.getAttribute('data-cat')); },
+    catmerge: function (v, el) { doCatMerge(el.getAttribute('data-cat'), el.getAttribute('data-to'), el); },
+    catmergepick: function (v, el) {
+      var sel = $('#cleanTo', el.closest('.sheetwrap'));
+      if (sel) doCatMerge(el.getAttribute('data-cat'), sel.value, el);
+    },
+    cathide: function (v, el) {
+      var name = el.getAttribute('data-cat');
+      var hid = S.settings.hiddenCats || (S.settings.hiddenCats = []);
+      if (hid.indexOf(name) < 0) hid.push(name);
+      save({ render: false });
+      closeSheet(el);
+      render();
+      toast('목록에서 숨겼어요 · 거래는 그대로예요');
+    },
+    catwipeask: function (v, el) { drawCatWipe(el.closest('.sheetwrap'), el.getAttribute('data-cat')); },
+    /* 정리 화면의 거래 줄 → 그 거래만 고치기(분류 바꾸기) */
+    catfix: function (v, el) {
+      var t = (S.tx || []).find(function (x) { return x.id === v; });
+      closeSheet(el);
+      if (t) openTxSheet(t);
+    },
+    catwipego: function (v, el) {
+      var name = el.getAttribute('data-cat');
+      var before = (S.tx || []).length;
+      S.tx = (S.tx || []).filter(function (t) { return (t.cat || '(분류 없음)') !== name; });
+      var n = before - S.tx.length;
+      S.settings.hiddenCats = (S.settings.hiddenCats || []).filter(function (x) { return x !== name; });
+      save({ render: false });
+      closeSheet(el);
+      render();
+      toast(n + '건을 지웠어요');
+    },
+    cathidden: function () { openHiddenCatsSheet(); },
+    catunhide: function (v, el) {
+      var name = el.getAttribute('data-cat');
+      S.settings.hiddenCats = (S.settings.hiddenCats || []).filter(function (x) { return x !== name; });
+      save({ render: false });
+      closeSheet(el);
+      render();
+      toast('‘' + name + '’을(를) 다시 보여요');
+    },
     'donut-cat': function (v, el) { toggleSumRow('openDonut', el.getAttribute('data-cat'), 'donut-cat', 'data-cat'); },
     'sum-method': function (v, el) { toggleSumRow('openMethods', el.getAttribute('data-method'), 'sum-method', 'data-method'); },
     year: function (v) { ui.year += parseInt(v, 10); render(); },
@@ -1990,7 +2141,8 @@
       var w = el.closest('.sheetwrap'), inp = $('#catNew', w), name = (inp.value || '').trim();
       if (!name) { toast('이름을 적어 주세요'); return; }
       var seg = w.catState.seg;
-      if (seg === 'exp') { if (S.settings.expCats.some(function (c) { return c.name === name; })) return toast('이미 있어요'); S.settings.expCats.push({ name: name, budget: 0 }); }
+      if (seg === 'exp') { if (S.settings.expCats.some(function (c) { return c.name === name; })) return toast('이미 있어요'); S.settings.expCats.push({ name: name, budget: 0 });
+        S.settings.hiddenCats = (S.settings.hiddenCats || []).filter(function (n) { return n !== name; }); }
       else if (seg === 'inc') { if (S.settings.incCats.indexOf(name) >= 0) return toast('이미 있어요'); S.settings.incCats.push(name); }
       else { if (S.settings.methods.indexOf(name) >= 0) return toast('이미 있어요'); S.settings.methods.push(name); }
       save({ render: false }); w.redraw(); toast('추가했어요');
