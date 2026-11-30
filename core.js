@@ -103,7 +103,12 @@ var Core = (function () {
     for (i = 0; i < rows.length; i++) { rows[i].now = 0; rows[i].prev = 0; }
     addTo(cur, 'now'); addTo(prev, 'prev');
     var extraNames = Object.keys(extra);
-    for (i = 0; i < extraNames.length; i++) rows.push({ name: extraNames[i], budget: 0, now: 0, prev: 0, unknown: true });
+    /* 목록에서 숨긴 이름은 표에 올리지 않습니다(거래·합계는 그대로) */
+    var hidden = S.settings.hiddenCats || [];
+    for (i = 0; i < extraNames.length; i++) {
+      if (hidden.indexOf(extraNames[i]) >= 0) continue;
+      rows.push({ name: extraNames[i], budget: 0, now: 0, prev: 0, unknown: true });
+    }
     if (extraNames.length) {
       // 설정에 없는 분류의 금액도 빠지지 않게 다시 담는다
       var fill = function (list, field) {
@@ -175,6 +180,23 @@ var Core = (function () {
       out.push(t);
     }
     out.sort(byDateId);
+    return out;
+  }
+
+  /* ---------- 설정에 없는 분류 정리용 — 그 이름으로 적힌 거래 현황 ----------
+     이름을 바꿀 때 몇 건·얼마인지, 어느 달에 있는지 먼저 보여 주려고 씁니다. */
+  function catUsage(S, name) {
+    var list = S.tx || [], out = { count: 0, sum: 0, months: [], ids: [] }, seen = {}, i;
+    for (i = 0; i < list.length; i++) {
+      var t = list[i];
+      if ((t.cat || '(분류 없음)') !== name) continue;
+      out.count++;
+      if (OUTGOING[t.kind]) out.sum += num(t.amount);
+      var ym = String(t.date || '').slice(0, 7);
+      if (ym) seen[ym] = 1;
+      if (t.id) out.ids.push(t.id);
+    }
+    out.months = Object.keys(seen).sort();
     return out;
   }
 
@@ -465,7 +487,7 @@ var Core = (function () {
     ymOf: ymOf, todayStr: todayStr, addMonths: addMonths, monthLabel: monthLabel, dayLabel: dayLabel, daysInMonth: daysInMonth,
     money: money, signed: signed, won: won, signedWon: signedWon, pct: pct, num: num, absSum: absSum,
     txOf: txOf, stats: stats, catSummary: catSummary, methodSummary: methodSummary,
-    catTx: catTx, methodTx: methodTx, trend: trend,
+    catTx: catTx, methodTx: methodTx, catUsage: catUsage, trend: trend,
     yearTable: yearTable, yearCatTotals: yearCatTotals, yearsInData: yearsInData,
     assetMonths: assetMonths, assetRow: assetRow, assetSeries: assetSeries, latestNetWorth: latestNetWorth,
     issues: issues, fixedPlan: fixedPlan, monthRows: monthRows, monthCalendar: monthCalendar,
