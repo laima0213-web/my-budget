@@ -85,7 +85,8 @@
     coin: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9.5c0-1 1.3-1.8 3-1.8s3 .8 3 1.8-1.3 1.7-3 1.7-3 .8-3 1.8 1.3 1.8 3 1.8 3-.8 3-1.8"/><path d="M12 6v12"/>',
     wallet: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.2"/>',
     swap: '<path d="M4 9h13l-3-3"/><path d="M20 15H7l3 3"/>',
-    pie: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M12 8V3a9 9 0 0 1 9 9h-5"/>'
+    pie: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M12 8V3a9 9 0 0 1 9 9h-5"/>',
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14.5 5.5l4 4"/>'
   };
   function ic(name, size, cls) {
     return '<svg class="ico ' + (cls || '') + '" viewBox="0 0 24 24" width="' + (size || 16) + '" height="' + (size || 16) +
@@ -186,6 +187,7 @@
         methods: ['현금', '체크카드', '신용카드'],
         targetRate: 0.3,
         monthBudget: 0,
+        budgetBasis: 'var',   /* 오늘 남은 돈: 'var' 고정비 빼고(기본) · 'all' 고정비 포함 */
         assetCols: ['입출금·현금', '예금·적금', '투자(주식·펀드)', '연금', '기타 자산'],
         assetStart: Core.ymOf(Core.todayStr())
       },
@@ -212,6 +214,8 @@
     out.settings.incCats = (out.settings.incCats || []).slice();
     out.settings.methods = (out.settings.methods || []).slice();
     out.settings.assetCols = (out.settings.assetCols || base.settings.assetCols).slice();
+    out.settings.monthBudget = Core.num(out.settings.monthBudget);
+    out.settings.budgetBasis = out.settings.budgetBasis === 'all' ? 'all' : 'var';
     out.tx = arrOf(out.tx).map(function (t) {
       return { id: t.id || uid(), date: t.date, kind: t.kind || '지출', cat: t.cat || '', item: t.item || '',
         amount: Core.num(t.amount), method: t.method || '', memo: t.memo || '' };
@@ -758,6 +762,8 @@
     var out = [];
 
     out.push(monthBar(ym));
+    /* 오늘 남은 돈 (하루치) — 이번 달을 보고 있을 때만 (다른 달은 '오늘'을 셀 수 없어요) */
+    if (ym === Core.ymOf(Core.todayStr())) out.push(haruchiCard());
     out.push('<div class="kpis">');
     out.push(kpi('mint', '이번 달 수입', Core.money(st.income), '전월 대비 ' + Core.signedWon(st.income - prev.income)));
     out.push(kpi('rose', '실질 지출', Core.money(st.real),
@@ -844,6 +850,48 @@
     var tr = Core.trend(S, ym, 6);
     out.push('<div class="card"><h2>' + ic('trend', 15) + ' 최근 6개월 수입 vs 실질 지출</h2>' + svgBars(tr) +
       '<div class="legend"><span><i style="background:#A9CDB4"></i>수입</span><span><i style="background:#EBD9C4"></i>실질 지출</span></div>');
+    out.push('</div>');
+    return out.join('');
+  }
+
+  /* ---------- 요약 맨 위: 오늘 남은 돈 (하루치) ----------
+     은혜님 요구: 깔끔한 어른용 모던 카드 — 유아틱 그림 대신 큰 숫자·한 줄 요약·진행률 막대.
+     예산이 없으면 계산 대신 예산을 정하는 단추를 보여 줍니다. */
+  function wonAbs(v) { v = Math.round(Core.num(v)); return (v < 0 ? '−' : '') + Core.money(Math.abs(v)); }
+  function haruchiCard() {
+    var h = Core.haruchi(S, ui.ym), out = [];
+    var basisLb = h.basis === 'all' ? '고정비 포함' : '고정비 빼고';
+    var spendLb = h.basis === 'all' ? '총지출' : '변동지출';
+    out.push('<div class="haru' + (h.budget > 0 ? '' : ' set') + '">');
+
+    if (!(h.budget > 0)) {
+      out.push('<div class="haru-top"><span class="haru-title">오늘 남은 돈</span>' +
+        '<span class="haru-badge none"><i></i>예산 미설정</span></div>');
+      out.push('<p class="haru-set">이번 달 예산을 정하면<br>오늘 하루 얼마 쓸 수 있는지 계산해 드려요</p>');
+      out.push('<div class="haru-foot"><span class="t">이번 달 ' + spendLb + ' <b>' + Core.money(h.spent) + '원</b>' +
+        (h.isCurrent ? ' · 남은 <b>' + h.daysLeft + '일</b>' : '') + '</span></div>');
+      out.push('<button class="haru-setbtn" data-act="monthbudget">이번 달 예산 정하기</button>');
+      out.push('</div>');
+      return out.join('');
+    }
+
+    var stateLb = h.state === 'free' ? '여유 있어요' : h.state === 'tight' ? '조금 빠듯해요' : '초과했어요';
+    var neg = h.todayLeft < 0;
+    var pctShow = Math.max(0, h.pct);
+    var pct = Math.max(0, Math.min(100, h.pct * 100));
+    out.push('<div class="haru-top"><span class="haru-title">오늘 남은 돈</span>' +
+      '<button class="haru-basis" data-act="harubasis" aria-label="' + basisLb + '로 계산 중 · 눌러서 바꾸기">' + basisLb + ic('swap', 10) + '</button>' +
+      '<span class="haru-badge ' + h.state + '"><i></i>' + stateLb + '</span></div>');
+    out.push('<div class="haru-val num' + (neg ? ' over' : '') + '">' + wonAbs(h.todayLeft) + '<small>원</small></div>');
+    /* 예산을 이미 넘겼을 때는 '-1,686,696원 하루치' 같은 어색한 숫자 대신 넘은 금액을 말로 보여 줍니다 */
+    out.push('<div class="haru-sub">' + (h.todayAllowance < 0
+      ? '이번 달 예산을 <b>' + Core.money(Math.abs(Math.round(h.monthLeft))) + '원</b> 넘었어요 · 오늘 쓴 돈 <b>' + wonAbs(h.todaySpent) + '원</b>'
+      : '오늘 하루치 <b>' + wonAbs(h.todayAllowance) + '원</b> · 오늘 쓴 돈 <b>' + wonAbs(h.todaySpent) + '원</b>') + '</div>');
+    out.push('<div class="haru-bar"><i class="' + (h.pct > 1 ? 'over' : '') + '" style="width:' + pct.toFixed(1) + '%"></i></div>');
+    out.push('<div class="haru-foot"><span class="t">예산 <b>' + Core.money(h.budget) + '원</b> 중 <b class="pc">' +
+      Core.pct(pctShow, 0) + '</b> · ' + spendLb + ' <b>' + Core.money(h.spent) + '원</b></span>' +
+      '<button class="haru-edit" data-act="monthbudget" aria-label="이번 달 예산 수정">' + ic('pencil', 13) + '</button></div>');
+    out.push('<p class="haru-hint">남은 ' + h.daysLeft + '일(오늘 포함) · 하루치 = 어제까지 남은 예산 ÷ 남은 날짜</p>');
     out.push('</div>');
     return out.join('');
   }
@@ -1335,7 +1383,7 @@
       '<div class="li"><span class="lb"><span class="nm">목표 저축률</span><span class="sb">월간요약 저축률 카드에 표시돼요</span></span>' +
       '<span class="rt num">' + Core.pct(S.settings.targetRate, 0) + '</span>' +
       '<span class="mv"><button data-act="targetset" aria-label="수정">✎</button></span></div>' +
-      '<div class="li"><span class="lb"><span class="nm">월 전체 예산</span><span class="sb">쓰지 않아도 괜찮아요</span></span>' +
+      '<div class="li"><span class="lb"><span class="nm">월 전체 예산</span><span class="sb">요약 맨 위 ‘오늘 남은 돈’ 카드에 쓰여요</span></span>' +
       '<span class="rt num">' + (S.settings.monthBudget ? Core.money(S.settings.monthBudget) : '—') + '</span>' +
       '<span class="mv"><button data-act="monthbudget" aria-label="수정">✎</button></span></div></div>');
 
@@ -1597,6 +1645,20 @@
     }).join('') + '</div>' +
       '<button class="btn" data-act="budsave" style="margin-top:12px">예산 저장</button>';
     sheet('분류별 월 예산', html);
+  }
+
+  /* ---------- 이번 달 예산 (오늘 남은 돈 카드가 쓰는 값) ---------- */
+  function openMonthBudgetSheet() {
+    var cur = Core.num(S.settings.monthBudget);
+    var prev = Core.stats(S, Core.addMonths(Core.ymOf(Core.todayStr()), -1)).real;
+    var html = '<div class="field"><label>이번 달 예산 (원)</label>' +
+      '<input type="number" inputmode="numeric" id="mbVal" value="' + (cur ? Math.round(cur) : '') + '" placeholder="예: 1300000"></div>' +
+      (prev > 0 ? '<div class="chips" style="margin:-4px 0 12px"><button class="chip mini" data-act="mbfill" data-v="' + Math.round(prev) + '">지난달 지출 ' + Core.money(prev) + '원으로</button></div>' : '') +
+      '<div class="btnrow"><button class="btn ghost" data-close="1">취소</button><button class="btn" data-act="mbsave">저장</button></div>' +
+      '<p class="hint">이 예산으로 <b>오늘 하루 얼마 쓸 수 있는지</b>를 요약 맨 위 카드에서 계산해요. ' +
+        '고정비를 빼고 볼지 포함할지는 카드의 ‘' + (S.settings.budgetBasis === 'all' ? '고정비 포함' : '고정비 빼고') + '’ 단추로 바꿔요.</p>' +
+      (cur ? '<div style="margin-top:10px"><button class="btn danger-ghost sm" data-act="mbclear">예산 비우기</button></div>' : '');
+    sheet('이번 달 예산', html);
   }
 
   /* ---------- 자산 입력 ---------- */
@@ -1971,10 +2033,32 @@
       var n = Core.num(v); if (n < 0 || n > 100) { toast('0~100 사이로 적어 주세요'); return; }
       S.settings.targetRate = n / 100; save(); toast('목표를 ' + n + '%로 했어요');
     },
-    monthbudget: function () {
-      var v = window.prompt('월 전체 예산 (원)', String(S.settings.monthBudget || ''));
-      if (v === null) return;
-      S.settings.monthBudget = Core.num(v); save(); toast('저장했어요');
+    monthbudget: function () { openMonthBudgetSheet(); },
+    mbfill: function (v, el) {
+      var inp = $('#mbVal', el.closest('.sheetwrap'));
+      if (inp) { inp.value = v; try { inp.focus(); } catch (e) {} }
+    },
+    mbsave: function (v, el) {
+      var w = el.closest('.sheetwrap'), inp = $('#mbVal', w);
+      var n = Math.round(Core.num(inp && inp.value));
+      if (!isFinite(n) || n < 0) n = 0;
+      S.settings.monthBudget = n;
+      save();
+      if (w && w.close) w.close();
+      toast(n ? '이번 달 예산을 ' + Core.money(n) + '원으로 했어요' : '예산을 비웠어요');
+    },
+    mbclear: function (v, el) {
+      var w = el.closest('.sheetwrap');
+      S.settings.monthBudget = 0;
+      save();
+      if (w && w.close) w.close();
+      toast('예산을 비웠어요');
+    },
+    harubasis: function () {
+      S.settings.budgetBasis = (S.settings.budgetBasis === 'all' ? 'var' : 'all');
+      save({ render: false });
+      renderKeep();
+      toast(S.settings.budgetBasis === 'all' ? '고정비까지 넣어 계산해요' : '고정비를 빼고 계산해요');
     },
 
     /* 자산 */
@@ -2193,5 +2277,5 @@
     render: render, normalize: normalize, fromSeed: fromSeed, pinDigest: pinDigest, Cloud: Cloud,
     showGate: showGate, hideGate: hideGate, showSplash: showSplash, hideSplash: hideSplash, emptyState: emptyState,
     views: { summary: viewSummary, list: viewList, trend: viewTrend, fixed: viewFixed, settings: viewSettings, bars: svgBars,
-      calendar: viewCalendar, txlist: viewTxList, weekBars: weekBars, calAmt: calAmt } };
+      calendar: viewCalendar, txlist: viewTxList, weekBars: weekBars, calAmt: calAmt, haru: haruchiCard } };
 })();
