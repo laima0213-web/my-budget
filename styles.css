@@ -2,6 +2,16 @@
    my-budget — 스타일 (폰 390px 한 손 조작 기준, 가로 스크롤 0)
    파스텔 크림 · 민트 · 세이지 톤
    ============================================================ */
+
+/* ===== ✏️ 온글잎 류뚱체 (Ownglyph_ryuttung-Rg) · 120% 크기 ===== */
+@font-face{
+  font-family:'Ownglyph_ryuttung-Rg';
+  src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/2405-2@1.0/Ownglyph_ryuttung-Rg.woff2') format('woff2');
+  font-weight:normal;
+  font-style:normal;
+  font-display:swap;
+  size-adjust:120%;
+}
 :root{
   --cream:#FBF8F1;
   --cream2:#F5EFE3;
@@ -592,3 +602,6 @@ nav.bottom .ic svg{display:block}
   .haru-val{font-size:30px}
   .haru-sub{font-size:11.5px}
 }
+
+/* ===== ✏️ 가계부 전체 글씨체 — 온글잎 류뚱체로 통일 ===== */
+html,body,body *{font-family:'Ownglyph_ryuttung-Rg','Pretendard Variable',Pretendard,sans-serif !important}
