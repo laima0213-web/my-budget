@@ -153,10 +153,11 @@
     get: function () { return norm(current || load()); },
     set: function (family, scale) {
       var p = norm({ family: family, scale: scale });
+      var same = current && current.family === p.family && current.scale === p.scale;
       save(p);
       apply(p);
       broadcast(p);
-      notify();
+      if (!same) notify();
       return p;
     },
     onChange: function (fn) { if (typeof fn === 'function') listeners.push(fn); },
@@ -179,8 +180,12 @@
   window.addEventListener('message', function (e) {
     if (!e.data || e.data.type !== 'haping-font') return;
     try { if (e.origin && new URL(e.origin).host !== location.host) return; } catch (x) { return; }
-    var p = api.set(e.data.family, e.data.scale);
-    void p;
+    var p = norm({ family: e.data.family, scale: e.data.scale });
+    if (current && current.family === p.family && current.scale === p.scale) return;
+    /* 받은 쪽은 다시 알리거나 DB에 올리지 않고 조용히 따라만 감 (메시지가 빙빙 돌지 않게) */
+    save(p, true);
+    apply(p);
+    notify();
   });
   /* 앱을 다시 열 때 저장값 재확인 + 가족 DB에서 다른 기기 설정 확인 */
   document.addEventListener('visibilitychange', function () {
