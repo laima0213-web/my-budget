@@ -3,14 +3,14 @@
    파스텔 크림 · 민트 · 세이지 톤
    ============================================================ */
 
-/* ===== ✏️ 온글잎 류뚱체 (Ownglyph_ryuttung-Rg) · 120% 크기 ===== */
+/* ===== ✏️ 교보손글씨 2019 (KyoboHandwriting2019) · 105% 크기 ===== */
 @font-face{
-  font-family:'Ownglyph_ryuttung-Rg';
-  src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/2405-2@1.0/Ownglyph_ryuttung-Rg.woff2') format('woff2');
+  font-family:'KyoboHandwriting2019';
+  src:url('fonts/KyoboHandwriting2019.woff') format('woff');
   font-weight:normal;
   font-style:normal;
   font-display:swap;
-  size-adjust:120%;
+  size-adjust:105%;
 }
 :root{
   --cream:#FBF8F1;
@@ -604,4 +604,4 @@ nav.bottom .ic svg{display:block}
 }
 
 /* ===== ✏️ 가계부 전체 글씨체 — 온글잎 류뚱체로 통일 ===== */
-html,body,body *{font-family:'Ownglyph_ryuttung-Rg','Pretendard Variable',Pretendard,sans-serif !important}
+html,body,body *{font-family:'KyoboHandwriting2019','Pretendard Variable',Pretendard,sans-serif !important}
