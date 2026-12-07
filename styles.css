@@ -101,6 +101,13 @@ header.top h1 .leaf{margin-right:4px}
 .kpi.rose{background:linear-gradient(160deg,#FDF4F1,#F8E6E0)}
 .kpi.blue{background:linear-gradient(160deg,#F3F7FB,#E2EDF6)}
 .kpi.sage{background:linear-gradient(160deg,#F4FAF3,#E6F1E2)}
+/* 눌러서 내역을 여는 카드 (요약 '이번 달 수입') — 카드 모양 그대로, 오른쪽 위에 '내역 ›' */
+.kpi.tap{display:block;width:100%;text-align:left;color:inherit;font-family:inherit;font-size:inherit;line-height:inherit;
+  transition:transform .12s ease,box-shadow .12s ease}
+.kpi.tap .go{margin-left:auto;flex:0 0 auto;font-size:9.5px;font-weight:800;color:var(--sage-ink);
+  background:#FFFFFFC4;border:1px solid #D7E6DC;border-radius:999px;padding:1.5px 6px;line-height:1.25;letter-spacing:0}
+.kpi.tap:active{transform:scale(.985)}
+.kpi.tap:focus-visible{outline:2px solid var(--sage2);outline-offset:2px}
 .kpi .up{color:var(--rose)}
 .kpi .down{color:var(--sage)}
 .badge{display:inline-block;font-size:10px;font-weight:800;border-radius:999px;padding:2px 7px;vertical-align:1px;white-space:nowrap}
