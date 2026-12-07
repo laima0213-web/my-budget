@@ -547,10 +547,17 @@
       (opts.noToday ? '' : '<button class="today" data-act="today">이번 달</button>') +
       '</div>';
   }
-  function kpi(cls, label, value, cap, extra) {
-    return '<div class="kpi ' + (cls || '') + '"><div class="lb">' + label + '</div>' +
+  /* 카드 한 장 — opts 를 주면 그 카드를 눌러 다른 화면으로 넘어가는 버튼으로 그립니다.
+     (예: 요약의 '이번 달 수입' → 거래 탭 · 내역 목록 · 수입만) */
+  function kpi(cls, label, value, cap, extra, opts) {
+    opts = opts || {};
+    var inner = '<div class="lb">' + label +
+      (opts.go ? '<span class="go">' + opts.go + '</span>' : '') + '</div>' +
       '<div class="vl num">' + value + '</div>' +
-      '<div class="cap num">' + (cap || '') + (extra || '') + '</div></div>';
+      '<div class="cap num">' + (cap || '') + (extra || '') + '</div>';
+    if (!opts.act) return '<div class="kpi ' + (cls || '') + '">' + inner + '</div>';
+    return '<button type="button" class="kpi tap ' + (cls || '') + '" data-act="' + opts.act + '"' +
+      (opts.aria ? ' aria-label="' + esc(opts.aria) + '"' : '') + '>' + inner + '</button>';
   }
 
   /* ---------- 주별 지출 막대 그림 (요약 카드·달력 카드 공용) ----------
@@ -767,7 +774,9 @@
     /* 오늘 남은 돈 (하루치) — 이번 달을 보고 있을 때만 (다른 달은 '오늘'을 셀 수 없어요) */
     if (ym === Core.ymOf(Core.todayStr())) out.push(haruchiCard());
     out.push('<div class="kpis">');
-    out.push(kpi('mint', '이번 달 수입', Core.money(st.income), '전월 대비 ' + Core.signedWon(st.income - prev.income)));
+    /* 이 카드를 누르면 이 달 수입 내역을 바로 — 거래 탭 · 내역 목록에서 수입만 보이게 */
+    out.push(kpi('mint', '이번 달 수입', Core.money(st.income), '전월 대비 ' + Core.signedWon(st.income - prev.income), '',
+      { act: 'sum-income', go: '내역 ›', aria: esc(ym.slice(5, 7)) + '월 수입 내역 보기' }));
     out.push(kpi('rose', '실질 지출', Core.money(st.real),
       (st.installment ? '할부 ' + Core.money(st.installment) + ' 포함' : '지출 ' + Core.money(st.expense)) +
       (st.discount ? ' · 할인 ' + Core.signed(st.discount) : '')));
@@ -2065,6 +2074,13 @@
     today: function () { ui.ym = Core.ymOf(Core.todayStr()); ui.openCats = {}; ui.openMethods = {}; ui.openDonut = {}; ui.selDate = ''; ui.selWeek = null; render(); },
     /* 거래 탭: 한달 달력 ↔ 내역 목록 */
     listseg: function (v) { ui.listView = v; render(); },
+    /* 요약 '이번 달 수입' 카드를 누르면 그 달 수입 내역을 한 번에 (거래 탭 · 내역 목록 · 수입만) */
+    'sum-income': function () {
+      ui.tab = 'list'; ui.listView = 'list';
+      ui.fKind = '수입'; ui.fCat = ''; ui.fMethod = ''; ui.q = '';
+      ui.selDate = ''; ui.selWeek = null;
+      render();
+    },
     gocal: function () { ui.tab = 'list'; ui.listView = 'cal'; ui.selDate = ''; ui.selWeek = null; render(); },
     calsel: function (v) {
       ui.selWeek = null;
