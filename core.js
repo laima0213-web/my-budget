@@ -311,6 +311,33 @@ var Core = (function () {
     return out;
   }
 
+  /* ---------- 고정비 → 그 달의 금액 (회차마다 줄어드는 대출) ---------- */
+  /* 원금균등 상환 회차 k (0부터). 조건이 없거나 기간 밖이면 -1.
+     · k = (그 달 연-시작 연)*12 + (그 달 월-시작 월) */
+  function amortK(f, ym) {
+    var am = f && f.amort;
+    if (!am || !f.startYm || !ym) return -1;
+    var P = num(am.principal), n = Math.round(num(am.months));
+    if (!(P > 0) || !(n > 0)) return -1;
+    var s = String(f.startYm), t = String(ym);
+    var k = (parseInt(t.slice(0, 4), 10) - parseInt(s.slice(0, 4), 10)) * 12 +
+            (parseInt(t.slice(5, 7), 10) - parseInt(s.slice(5, 7), 10));
+    return (k >= 0 && k < n) ? k : -1;
+  }
+
+  /* 그 달에 실제로 나가는 고정비 금액
+     · amort(원금균등)가 있으면 = round(P/n + (P - (P/n)*k) * rate/100/12)
+       (1원 단위 반올림 — 네이버 대출계산기와 1원까지 같게 확인)
+     · 그 밖에는 적어 둔 금액 그대로 */
+  function fixedAmountForYm(f, ym) {
+    if (!f) return 0;
+    var k = amortK(f, ym);
+    if (k < 0) return num(f.amount);
+    var am = f.amort, P = num(am.principal), n = Math.round(num(am.months)), rate = num(am.rate);
+    var per = P / n;
+    return Math.round(per + (P - per * k) * (rate / 100 / 12));
+  }
+
   /* ---------- 고정비 → 이번 달 반영 대상 ---------- */
   /* 고정비 넣기·빼기 판정
      · dup   : 이번 달 거래내역에 이미 들어가 있음 (한 건이 두 고정비에 겹쳐 잡히지 않게 used 로 표시)
@@ -320,7 +347,13 @@ var Core = (function () {
   function fixedPlan(S, ym) {
     var fixed = S.fixed || [], tx = txOf(S, ym), out = [], used = {};
     for (var i = 0; i < fixed.length; i++) {
-      var f = fixed[i], dup = null, zero = num(f.amount) <= 0, j;
+      var f = fixed[i], dup = null, j;
+      var amount = fixedAmountForYm(f, ym);
+      var k = amortK(f, ym);
+      var zero = num(amount) <= 0;
+      /* 기간 밖: 시작 전(beforeStart) / 상환 끝난 뒤(afterEnd) — 그 달 합계·넣기에서 빠집니다 */
+      var beforeStart = !!(f.startYm && String(ym) < String(f.startYm));
+      var afterEnd = !!(f.endYm && String(ym) > String(f.endYm));
       for (j = 0; j < tx.length; j++) {
         var t = tx[j], tk = t.id || ('#' + j);
         if (used[tk]) continue;
@@ -330,11 +363,15 @@ var Core = (function () {
         for (j = 0; j < tx.length; j++) {
           var t2 = tx[j], tk2 = t2.id || ('#' + j);
           if (used[tk2]) continue;
-          if (t2.item && f.item && t2.item === f.item && num(t2.amount) === num(f.amount) && t2.kind !== '이체') { dup = t2; break; }
+          if (t2.item && f.item && t2.item === f.item && num(t2.amount) === num(amount) && t2.kind !== '이체') { dup = t2; break; }
         }
       }
       if (dup) used[dup.id || ('#' + tx.indexOf(dup))] = 1;
-      out.push({ f: f, dup: !!dup && !zero, dupTx: dup, ex: !!f.ex, zero: zero });
+      out.push({
+        f: f, amount: amount, dup: !!dup && !zero, dupTx: dup, ex: !!f.ex, zero: zero,
+        beforeStart: beforeStart, afterEnd: afterEnd,
+        round: k >= 0 ? { k: k + 1, n: Math.round(num(f.amort.months)) } : null
+      });
     }
     return out;
   }
@@ -490,7 +527,8 @@ var Core = (function () {
     catTx: catTx, methodTx: methodTx, catUsage: catUsage, trend: trend,
     yearTable: yearTable, yearCatTotals: yearCatTotals, yearsInData: yearsInData,
     assetMonths: assetMonths, assetRow: assetRow, assetSeries: assetSeries, latestNetWorth: latestNetWorth,
-    issues: issues, fixedPlan: fixedPlan, monthRows: monthRows, monthCalendar: monthCalendar,
+    issues: issues, fixedPlan: fixedPlan, fixedAmountForYm: fixedAmountForYm, amortK: amortK,
+    monthRows: monthRows, monthCalendar: monthCalendar,
     haruchi: haruchi
   };
 })();
