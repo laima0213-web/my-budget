@@ -223,8 +223,13 @@
         amount: Core.num(t.amount), method: t.method || '', memo: t.memo || '' };
     });
     out.fixed = arrOf(out.fixed).map(function (f) {
-      return { id: f.id || uid(), item: f.item || '', cat: f.cat || '', amount: Core.num(f.amount),
+      var r = { id: f.id || uid(), item: f.item || '', cat: f.cat || '', amount: Core.num(f.amount),
         method: f.method || '', day: f.day == null ? '' : String(f.day), memo: f.memo || '', ex: !!f.ex };
+      /* 대출처럼 회차마다 금액이 바뀌는 고정비: 이 세 가지는 절대 버리지 않습니다 */
+      if (f.startYm) r.startYm = String(f.startYm);
+      if (f.endYm) r.endYm = String(f.endYm);
+      if (f.amort) r.amort = { principal: Core.num(f.amort.principal), rate: Core.num(f.amort.rate), months: Math.round(Core.num(f.amort.months)) };
+      return r;
     });
     out.assets = out.assets || {};
     Object.keys(out.assets).forEach(function (k) {
@@ -1427,10 +1432,11 @@
   /* ---------- 고정비 ---------- */
   function viewFixed() {
     var plan = Core.fixedPlan(S, ui.ym), out = [];
-    var sumF = 0, exN = 0, dupN = 0, addN = 0, zeroN = 0, zeroNo = 0;
+    var sumF = 0, exN = 0, dupN = 0, addN = 0, zeroN = 0, zeroNo = 0, offN = 0;
     plan.forEach(function (p) {
       if (p.ex) { exN++; return; }
-      sumF += Core.num(p.f.amount);
+      if (p.beforeStart || p.afterEnd) { offN++; return; }   /* 이 달에는 나가지 않는 고정비 — 합계·넣기에서 뺌 */
+      sumF += p.amount;
       if (p.zero) { if (p.dupTx) zeroN++; else zeroNo++; return; }
       if (p.dup) dupN++; else addN++;
     });
@@ -1449,6 +1455,10 @@
       var f = p.f, badge, acts = '';
       if (p.ex) {
         badge = '<span class="badge ex">예시</span>';
+      } else if (p.beforeStart) {
+        badge = '<span class="badge mute">' + esc(String(f.startYm).slice(2, 4) + '.' + String(f.startYm).slice(5, 7)) + '부터</span>';
+      } else if (p.afterEnd) {
+        badge = '<span class="badge mute">상환 완료</span>';
       } else if (p.zero && p.dupTx) {
         badge = '<span class="badge warn">0원으로 들어감</span>';
         acts = '<button class="mini" data-act="fixedtake" data-v="' + esc(f.id) + '">빼기</button>';
@@ -1461,19 +1471,27 @@
         badge = '<span class="badge mute">이번 달 아직</span>';
         acts = '<button class="mini put" data-act="fixedput" data-v="' + esc(f.id) + '">넣기</button>';
       }
+      var roundTxt = p.round ? (p.round.k + '/' + p.round.n + '회차') : '';
       out.push('<div class="li frow"><span class="tc" style="width:26px;height:26px;border-radius:9px;display:grid;place-items:center;background:var(--mint);color:var(--sage-ink);flex:0 0 auto">' + ic('repeat', 14) + '</span>' +
         '<span class="lb"><span class="nm">' + esc(f.item || '(항목 없음)') + '</span>' +
-        '<span class="sb">' + esc([f.cat, f.method, f.day ? f.day + '일' : '', f.memo].filter(Boolean).join(' · ')) + '</span></span>' +
-        '<span class="rt num">' + Core.money(f.amount) + '</span>' +
+        '<span class="sb">' + esc([roundTxt, f.cat, f.method, f.day ? f.day + '일' : '', f.memo].filter(Boolean).join(' · ')) + '</span></span>' +
+        '<span class="rt num">' + Core.money(p.amount) + '</span>' +
         '<div class="fx">' + badge + acts + '<span class="fsp"></span>' +
         '<button class="fbtn" data-act="fixededit" data-v="' + esc(f.id) + '" aria-label="고정비 수정">✎</button>' +
         '<button class="fbtn del" data-act="fixeddel" data-v="' + esc(f.id) + '" aria-label="고정비 목록에서 삭제">✕</button></div></div>');
     });
     out.push('</div>');
     if (dupN) out.push('<p class="hint">이번 달에 이미 들어간 ' + dupN + '건은 다시 넣지 않고, 위의 <b>' + esc(mm) + '월에서 빼기</b>나 줄별 <b>빼기</b>로 이번 달 거래내역에서만 뺄 수 있어요.</p>');
+    if (offN) out.push('<p class="hint">시작 전이거나 상환 끝난 ' + offN + '건은 이 달 합계와 넣기에서 빠져 있어요.</p>');
     if (zeroNo) out.push('<p class="hint">금액이 비어 있는 고정비 ' + zeroNo + '건은 넣기·빼기 계산에서 빠져 있어요. 금액을 적으면 함께 계산돼요.</p>');
     out.push('</div>');
     return out.join('');
+  }
+
+  /* 고정비를 거래내역에 넣을 때 메모 — 회차가 있으면 "1/60회차"를 붙입니다 */
+  function fixedMemo(p) {
+    var base = (p && p.f && p.f.memo) || '고정비';
+    return (p && p.round) ? base + ' · ' + p.round.k + '/' + p.round.n + '회차' : base;
   }
 
   /* ---------- 설정 ---------- */
@@ -2270,14 +2288,16 @@
     fixedput: function (id) {
       var f = S.fixed.find(function (x) { return x.id === id; });
       if (!f) return;
-      if (Core.num(f.amount) <= 0) { toast('금액을 먼저 적어 주세요'); return; }
       var mm = ui.ym.slice(5, 7), p = null;
       Core.fixedPlan(S, ui.ym).forEach(function (x) { if (x.f.id === id) p = x; });
+      var amount = p ? p.amount : Core.num(f.amount);
+      if (!(amount > 0)) { toast('금액을 먼저 적어 주세요'); return; }
+      if (p && (p.beforeStart || p.afterEnd)) { toast('이 달에는 나가지 않는 고정비예요'); return; }
       if (p && p.dup) { toast('이번 달엔 이미 들어가 있어요'); return; }
       var dim = Core.daysInMonth(ui.ym), day = Math.min(dim, Math.max(1, parseInt(f.day, 10) || 1));
       S.tx.push({ id: uid(), fixedId: f.id, date: ui.ym + '-' + (day < 10 ? '0' + day : day), kind: '지출', cat: f.cat,
-        item: f.item, amount: Core.num(f.amount), method: f.method, memo: f.memo || '고정비' });
-      save(); toast((f.item || '고정비') + ' ' + Core.money(f.amount) + '원을 ' + mm + '월에 넣었어요');
+        item: f.item, amount: amount, method: f.method, memo: fixedMemo(p) });
+      save(); toast((f.item || '고정비') + ' ' + Core.money(amount) + '원을 ' + mm + '월에 넣었어요');
     },
     fixedtake: function (id) {
       var mm = ui.ym.slice(5, 7), p = null;
@@ -2297,7 +2317,7 @@
       var dups = plan.filter(function (p) { return !p.ex && p.dup; }).length;
       var zeros = plan.filter(function (p) { return !p.ex && p.zero; }).length;
       if (!adds.length) { toast(dups ? '이번 달엔 이미 다 넣었어요' : '넣을 고정비가 없어요'); return; }
-      var sum = adds.reduce(function (s, p) { return s + Core.num(p.f.amount); }, 0);
+      var sum = adds.reduce(function (s, p) { return s + p.amount; }, 0);
       if (!window.confirm(ui.ym + ' 거래내역에 ' + adds.length + '건(' + Core.money(sum) + '원)을 넣을까요?' +
         (dups ? '\n이미 넣은 ' + dups + '건은 건너뜁니다.' : '') +
         (zeros ? '\n금액이 비어 있는 ' + zeros + '건은 빼고 넣어요.' : ''))) return;
@@ -2305,7 +2325,7 @@
       adds.forEach(function (p) {
         var f = p.f, day = Math.min(dim, Math.max(1, parseInt(f.day, 10) || 1));
         S.tx.push({ id: uid(), fixedId: f.id, date: ui.ym + '-' + (day < 10 ? '0' + day : day), kind: '지출', cat: f.cat,
-          item: f.item, amount: Core.num(f.amount), method: f.method, memo: f.memo || '고정비' });
+          item: f.item, amount: p.amount, method: f.method, memo: fixedMemo(p) });
       });
       save(); toast(adds.length + '건을 넣었어요');
     },
@@ -2313,7 +2333,7 @@
       var plan = Core.fixedPlan(S, ui.ym), mm = ui.ym.slice(5, 7);
       var dups = plan.filter(function (p) { return !p.ex && p.dupTx; });
       if (!dups.length) { toast('이번 달에서 뺄 고정비가 없어요'); return; }
-      var sum = dups.reduce(function (s, p) { return s + Core.num(p.f.amount); }, 0);
+      var sum = dups.reduce(function (s, p) { return s + p.amount; }, 0);
       if (!window.confirm(ui.ym + ' 거래내역에서 이번 달에 들어간 고정비 ' + dups.length + '건(' + Core.money(sum) + '원)을 뺄까요?\n(고정비 목록은 남고 이번 달 거래내역에서만 빠져요)')) return;
       var set = dups.map(function (p) { return p.dupTx; });
       var before = S.tx.length;
@@ -2329,6 +2349,9 @@
       if (!amount) { toast('금액을 적어 주세요'); return; }
       var rec = { id: d.id || uid(), item: item, cat: d.cat, amount: amount, method: d.method,
         day: $('#xDay', w).value.trim(), memo: $('#xMemo', w).value.trim() };
+      if (d.startYm) rec.startYm = d.startYm;
+      if (d.endYm) rec.endYm = d.endYm;
+      if (d.amort) rec.amort = d.amort;
       if (d.id) { var i = S.fixed.findIndex(function (x) { return x.id === d.id; }); if (i >= 0) S.fixed[i] = rec; }
       else S.fixed.push(rec);
       save(); w.close(); toast('저장했어요');
