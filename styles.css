@@ -307,7 +307,12 @@ button.fab:active{transform:scale(.94)}
 .li .mv button{width:28px;height:28px;border-radius:8px;background:#fff;border:1px solid var(--line);color:var(--ink2);font-size:12px;display:grid;place-items:center}
 
 /* 고정비 줄 — 상태 배지·넣기/빼기·수정·삭제가 390px 에서 겹치지 않게 두 줄로 */
-.li.frow{flex-wrap:wrap;row-gap:7px}
+.li.frow{flex-wrap:wrap;row-gap:7px;align-items:flex-start}
+/* 고정비 설명·메모는 ... 으로 자르지 않고 두 줄 이상으로 줄바꿈해서 끝까지 읽히게 */
+.li.frow .lb .sb{white-space:normal;overflow:visible;text-overflow:clip;word-break:keep-all;overflow-wrap:anywhere;line-height:1.38}
+/* 줄이 늘어나도 왼쪽 아이콘·오른쪽 금액이 첫 줄과 어긋나지 않게 */
+.li.frow .tc{margin-top:1px}
+.li.frow .rt.num{margin-top:1px}
 .li.frow .fx{display:flex;align-items:center;gap:5px;flex:0 0 100%;padding-left:35px}
 .li.frow .fx .fsp{flex:1}
 .li.frow .fx .mini{height:26px;padding:0 10px;border-radius:8px;font-size:11.5px;font-weight:800;line-height:1;white-space:nowrap;border:1px solid var(--line);background:#fff;color:var(--ink2)}
@@ -315,6 +320,9 @@ button.fab:active{transform:scale(.94)}
 .li.frow .fx .mini.del{background:var(--rose-soft);border-color:#EDCFC6;color:#96483A}
 .li.frow .fx .fbtn{width:27px;height:27px;border-radius:8px;background:#fff;border:1px solid var(--line);color:var(--ink2);font-size:12px;line-height:1;display:grid;place-items:center;flex:0 0 auto}
 .li.frow .fx .fbtn.del{color:#96483A}
+/* 고정비 순서 바꾸기 ↑ ↓ — 목록 맨 위/맨 아래에서는 흐리게 */
+.li.frow .fx .fbtn.mv{font-size:13px;font-weight:800;color:var(--ink2);line-height:1}
+.li.frow .fx .fbtn.mv:disabled{opacity:.28;cursor:default}
 .seg{display:flex;gap:4px;background:#EFEADC;border-radius:12px;padding:3px;margin-bottom:12px}
 .seg button{flex:1;padding:8px 0;border-radius:9px;font-size:12.5px;font-weight:800;color:var(--ink2)}
 .seg button.on{background:#fff;color:var(--sage-ink);box-shadow:var(--shadow)}

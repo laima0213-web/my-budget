@@ -1451,8 +1451,11 @@
 
     out.push('<div class="card"><h2>목록 <span class="sub">합계 ' + Core.money(sumF) + '원 / 달</span></h2><div class="rows">');
     if (!plan.length) out.push('<div class="empty">아직 고정비가 없어요.<br>월세·통신비·구독처럼 매달 나가는 돈을 적어 두세요</div>');
-    plan.forEach(function (p) {
+    plan.forEach(function (p, pi) {
       var f = p.f, badge, acts = '';
+      /* 순서 바꾸기 — 목록 맨 위는 ↑, 맨 아래는 ↓ 를 흐리게 */
+      var mvBtns = '<button class="fbtn mv" data-act="fixedup" data-v="' + esc(f.id) + '"' + (pi === 0 ? ' disabled' : '') + ' aria-label="순서 위로 옮기기" title="위로">↑</button>' +
+        '<button class="fbtn mv" data-act="fixeddown" data-v="' + esc(f.id) + '"' + (pi === plan.length - 1 ? ' disabled' : '') + ' aria-label="순서 아래로 옮기기" title="아래로">↓</button>';
       if (p.ex) {
         badge = '<span class="badge ex">예시</span>';
       } else if (p.beforeStart) {
@@ -1476,7 +1479,7 @@
         '<span class="lb"><span class="nm">' + esc(f.item || '(항목 없음)') + '</span>' +
         '<span class="sb">' + esc([roundTxt, f.cat, f.method, f.day ? f.day + '일' : '', f.memo].filter(Boolean).join(' · ')) + '</span></span>' +
         '<span class="rt num">' + Core.money(p.amount) + '</span>' +
-        '<div class="fx">' + badge + acts + '<span class="fsp"></span>' +
+        '<div class="fx">' + badge + acts + '<span class="fsp"></span>' + mvBtns +
         '<button class="fbtn" data-act="fixededit" data-v="' + esc(f.id) + '" aria-label="고정비 수정">✎</button>' +
         '<button class="fbtn del" data-act="fixeddel" data-v="' + esc(f.id) + '" aria-label="고정비 목록에서 삭제">✕</button></div></div>');
     });
@@ -1486,6 +1489,16 @@
     if (zeroNo) out.push('<p class="hint">금액이 비어 있는 고정비 ' + zeroNo + '건은 넣기·빼기 계산에서 빠져 있어요. 금액을 적으면 함께 계산돼요.</p>');
     out.push('</div>');
     return out.join('');
+  }
+
+  /* 고정비 순서 바꾸기 — 목록은 S.fixed 배열 순서 그대로 나오므로, 배열에서 바로 위/아래 항목과 자리를 맞바꿉니다.
+     save() 로 저장하면 클라우드에도 이 순서가 그대로 남아요. */
+  function moveFixed(id, dir) {
+    var i = S.fixed.findIndex(function (x) { return x.id === id; });
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= S.fixed.length) return;
+    var tmp = S.fixed[i]; S.fixed[i] = S.fixed[j]; S.fixed[j] = tmp;
+    save();
   }
 
   /* 고정비를 거래내역에 넣을 때 메모 — 회차가 있으면 "1/60회차"를 붙입니다 */
@@ -2285,6 +2298,9 @@
     fixedclear: function () {
       S.fixed = S.fixed.filter(function (f) { return !f.ex; }); save(); toast('예시 고정비를 지웠어요');
     },
+    /* 고정비 순서 바꾸기 — S.fixed 배열에서 바로 위/아래 항목과 자리를 맞바꿔 저장(클라우드에도 순서가 남습니다) */
+    fixedup: function (id) { moveFixed(id, -1); },
+    fixeddown: function (id) { moveFixed(id, 1); },
     fixedput: function (id) {
       var f = S.fixed.find(function (x) { return x.id === id; });
       if (!f) return;
