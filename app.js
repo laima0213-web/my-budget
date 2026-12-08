@@ -541,8 +541,25 @@
     else if (ui.tab === 'fixed') v.innerHTML = viewFixed();
     else if (ui.tab === 'settings') v.innerHTML = viewSettings();
     if (ui.tab === 'list') { var q = $('#q'); if (q) { q.value = ui.q; } }
-    window.scrollTo(0, 0);
+    /* 순서 바꾸기처럼 제자리에 머물러야 하는 동작은 holdScroll()로 잠깐 위치를 잡아 둡니다.
+       (클라우드에서 같은 내용이 한 번 더 내려와 다시 그려질 때도 맨 위로 튀지 않게) */
+    if (holdY !== null && ui.tab === 'fixed') { window.scrollTo(0, holdY); scrollNextFrame(holdY); }
+    else window.scrollTo(0, 0);
   }
+
+  /* 다시 그린 직후 스크롤을 그 자리에 붙잡아 둡니다 — render()가 맨 위로 올린 뒤 바로 되돌리고,
+     브라우저가 화면을 다시 계산한 다음 프레임에도 한 번 더 맞춰 줍니다. */
+  var holdY = null, holdTimer = null;
+  function scrollNextFrame(y) {
+    if (!window.requestAnimationFrame) return;
+    window.requestAnimationFrame(function () { window.scrollTo(0, y); });
+  }
+  function holdScroll(y) {
+    holdY = y;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(function () { holdY = null; }, 5000);
+  }
+  function releaseScroll() { holdY = null; clearTimeout(holdTimer); }
   function monthBar(ym, opts) {
     opts = opts || {};
     return '<div class="monthbar">' +
@@ -1492,13 +1509,30 @@
   }
 
   /* 고정비 순서 바꾸기 — 목록은 S.fixed 배열 순서 그대로 나오므로, 배열에서 바로 위/아래 항목과 자리를 맞바꿉니다.
-     save() 로 저장하면 클라우드에도 이 순서가 그대로 남아요. */
+     save() 로 저장하면 클라우드에도 이 순서가 그대로 남아요.
+     save() 안의 render() 는 보통 화면을 맨 위로 올리기 때문에, 누르기 직전의 스크롤 위치를 기억했다가
+     다시 그린 직후 그 자리로 되돌립니다. 옮긴 줄이 화면 밖으로 밀려났을 때만 그 줄이 보이는 만큼 살짝 따라갑니다. */
   function moveFixed(id, dir) {
     var i = S.fixed.findIndex(function (x) { return x.id === id; });
     var j = i + dir;
     if (i < 0 || j < 0 || j >= S.fixed.length) return;
+    var y = window.pageYOffset || window.scrollY || 0;
+    /* 버튼에 남은 포커스 때문에 화면이 따라 움직이지 않게 포커스를 먼저 뗍니다 */
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
     var tmp = S.fixed[i]; S.fixed[i] = S.fixed[j]; S.fixed[j] = tmp;
+    holdScroll(y);
     save();
+    window.scrollTo(0, y);
+    /* 옮긴 줄이 화면 위/아래로 살짝 벗어났으면 맨 위(0)로 튀지 않고 그 줄이 보이는 만큼만 따라갑니다 */
+    var btn = document.querySelector('[data-act="fixededit"][data-v="' + id + '"]');
+    var row = btn && btn.closest ? btn.closest('.li') : null;
+    if (row) {
+      var r = row.getBoundingClientRect(), top = 62, limit = window.innerHeight - 76;
+      if (r.bottom > limit) window.scrollTo(0, Math.max(0, y + (r.bottom - limit) + 8));
+      else if (r.top < top) window.scrollTo(0, Math.max(0, y + r.top - top));
+    }
+    holdScroll(window.pageYOffset || window.scrollY || 0);
+    scrollNextFrame(window.pageYOffset || window.scrollY || 0);
   }
 
   /* 고정비를 거래내역에 넣을 때 메모 — 회차가 있으면 "1/60회차"를 붙입니다 */
@@ -2047,6 +2081,8 @@
       var el = e.target.closest ? e.target.closest('[data-act]') : null;
       if (!el) return;
       var act = el.getAttribute('data-act'), v = el.getAttribute('data-v');
+      /* 순서 바꾸기 말고 다른 것을 누르면, 지켜 두었던 스크롤 위치는 바로 놓아 줍니다 */
+      if (act !== 'fixedup' && act !== 'fixeddown') releaseScroll();
       var w = el.closest('.sheetwrap');
       if (w && w.handlers && ['kindpick', 'catpick', 'methodpick', 'signflip', 'key', 'quick', 'txsave', 'txdel', 'txclose'].indexOf(act) >= 0) {
         var h = w.handlers;
