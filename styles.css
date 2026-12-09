@@ -541,6 +541,35 @@ nav.bottom .ic svg{display:block}
 .drow .amt{font-size:11.5px;font-weight:800;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 0 auto}
 .donutcard .subrows{margin:6px -4px 10px}
 
+/* '식비 전체' 묶음 줄 — 식비 3가지를 한 줄로 모아 보여 주고, 누르면 아래로 펼쳐짐 */
+.drow.dfood{background:#FDF3EF;border:1px solid #F1DCD3;border-radius:12px;padding:8px 9px;margin:2px 0 4px;
+  box-shadow:0 1px 2px rgba(150,96,74,.05)}
+.drow.dfood:not(.static):hover{background:#FCECE5}
+.drow.dfood:not(.static):active{background:#F9E5DC}
+.drow.dfood .nm{font-weight:800;letter-spacing:-.2px}
+.drow.dfood .dgrp{flex:0 0 auto;font-size:9.5px;font-weight:800;letter-spacing:-.2px;line-height:1.4;
+  color:#8C8272;background:#F1EBE1;border-radius:999px;padding:1px 6px;white-space:nowrap}
+.drow.dfood .pc{color:#B06A58}
+.drow.dfood .chev{color:#B06A58}
+.drow.dfood .dbar{background:#F5E2DA}
+.drow.dfood.open{border-color:#EBCFC3}
+
+/* 펼쳐진 세부 식비 줄 — 한 단 들여쓰고 연한 바탕, 앞에 └ 표시 */
+.drow.dsub{width:auto;background:#FAF7F0;border:1px solid #EFE8DB;border-radius:11px;
+  padding:6px 9px 6px 10px;margin:3px 0 3px 16px}
+.drow.dsub:not(.static):hover{background:#F6F1E6}
+.drow.dsub:not(.static):active{background:#F2ECDF}
+.drow.dsub .dot.sm{width:7px;height:7px;margin-right:1px}
+.drow.dsub .nm{font-size:12px;font-weight:700;color:#A26352}
+.drow.dsub .dbr{color:#C6927F;font-weight:800;margin-right:5px;letter-spacing:-.5px}
+.drow.dsub .pc{font-size:11.5px;min-width:42px;color:#B4715F}
+.drow.dsub .chev{color:#B8AC98}
+.drow.dsub .dl2{padding-left:14px;margin-top:4px}
+.drow.dsub .dbar{height:5px;background:#F1EADD}
+.drow.dsub .amt{font-size:11px}
+/* 세부 식비 줄을 눌러 펼친 거래 내역도 같은 들여쓰기 안에 */
+.donutcard .subrows.dsubrows{margin:2px 0 8px 16px}
+
 /* 지출 분류별 표의 비중 배지 · 비중 막대 */
 .row .pc{font-size:10.5px;font-weight:800;color:var(--sage-ink);background:var(--mint);border-radius:999px;
   padding:1px 6px;flex:0 0 auto;line-height:1.5;font-variant-numeric:tabular-nums;white-space:nowrap}
