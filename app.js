@@ -805,7 +805,7 @@
           '<span class="dl1"><i class="dot" style="background:' + p.color + '"></i>' +
           '<span class="nm">식비 전체</span>' +
           '<span class="dgrp">' + p.subs.length + '개 묶음</span>' +
-          rowBar(p, { open: gopen }));
+          rowBar(p, { open: gopen }) + '</button>');
         if (gopen) {
           p.subs.forEach(function (sub) {
             var sopen = !!ui.openDonut[sub.name];
@@ -813,7 +813,7 @@
               '" aria-expanded="' + (sopen ? 'true' : 'false') + '">' +
               '<span class="dl1"><i class="dot sm" style="background:' + sub.color + '"></i>' +
               '<span class="nm"><span class="dbr" aria-hidden="true">└</span>' + esc(sub.name) + '</span>' +
-              rowBar(sub, { open: sopen }));
+              rowBar(sub, { open: sopen }) + '</button>');
             /* 세부 식비 줄을 누르면 그 분류의 이 달 거래 내역이 그 줄 아래에 */
             if (sopen) out.push(detailRows(Core.catTx(S, ui.ym, sub.name), 'cat', 'dsubrows'));
           });
@@ -824,7 +824,7 @@
       out.push('<button class="drow' + (open ? ' open' : '') + '" data-act="donut-cat" data-cat="' + esc(p.name) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
         '<span class="dl1"><i class="dot" style="background:' + p.color + '"></i>' +
         '<span class="nm">' + esc(p.name) + (p.unknown ? ' <span class="badge warn">설정에 없음</span>' : '') + '</span>' +
-        rowBar(p, { open: open }));
+        rowBar(p, { open: open }) + '</button>');
       if (open) out.push(detailRows(Core.catTx(S, ui.ym, p.name), 'cat'));
     });
     out.push('</div></div>');
