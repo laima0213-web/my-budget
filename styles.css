@@ -555,7 +555,7 @@ nav.bottom .ic svg{display:block}
 .drow.dfood.open{border-color:#EBCFC3}
 
 /* 펼쳐진 세부 식비 줄 — 한 단 들여쓰고 연한 바탕, 앞에 └ 표시 */
-.drow.dsub{align-self:stretch;background:#FAF7F0;border:1px solid #EFE8DB;border-radius:11px;
+.drow.dsub{width:auto;align-self:stretch;background:#FAF7F0;border:1px solid #EFE8DB;border-radius:11px;
   padding:6px 9px 6px 10px;margin:3px 0 3px 16px}
 .drow.dsub:not(.static):hover{background:#F6F1E6}
 .drow.dsub:not(.static):active{background:#F2ECDF}
