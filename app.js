@@ -2460,9 +2460,68 @@
   }
 
   /* ============================================================
+     8-b. 기기 뒤로가기 (안드로이드 스와이프·버튼)
+     · 화면 안 단계마다 history 에 한 칸씩 쌓아 두고, 뒤로가기가 오면
+       앱을 나가지 않고 그 앞 화면으로 되돌립니다.
+       (전에는 칸이 없어서 카드 상세에서 뒤로가기를 누르면 앱이 꺼졌어요)
+     · 비서실처럼 다른 앱 안의 iframe 으로 떠 있을 때는 건드리지 않습니다.
+     ============================================================ */
+  var HIST_ON = (function () { try { return window.top === window.self; } catch (e) { return false; } })();
+  var HIST_TABS = ['summary', 'list', 'trend', 'fixed', 'perf', 'settings'];
+
+  /* 지금 보이는 화면을 그대로 history 칸에 적습니다 */
+  function histSnap() {
+    return { mb: 1, tab: ui.tab, perf: (ui.tab === 'perf' ? (ui.perfSel || 'all') : 'all') };
+  }
+  function histState() { try { return history.state || null; } catch (e) { return null; } }
+  function histReplace() {
+    if (!HIST_ON || !window.history || !history.replaceState) return;
+    try { history.replaceState(histSnap(), ''); } catch (e) {}
+  }
+  function histPush() {
+    if (!HIST_ON || !window.history || !history.pushState) return false;
+    try { history.pushState(histSnap(), ''); return true; } catch (e) { return false; }
+  }
+  /* 지금 칸이 '카드 상세' 칸이면 그 칸만 되돌립니다 — popstate 가 한눈에를 다시 그려요 */
+  function histBackPerf() {
+    var s = histState();
+    if (!HIST_ON || !s || !s.mb || !s.perf || s.perf === 'all') return false;
+    try { history.back(); return true; } catch (e) { return false; }
+  }
+  /* 앱을 열 때: 새로 고침해도 보던 화면(탭·카드 상세)에서 이어 보게 하고, 첫 칸을 적어 둡니다 */
+  function histBoot() {
+    if (!HIST_ON) return;
+    var s = histState();
+    if (s && s.mb) {
+      if (s.tab && HIST_TABS.indexOf(s.tab) >= 0) ui.tab = s.tab;
+      ui.perfSel = (ui.tab === 'perf' && s.perf) ? s.perf : 'all';
+    }
+    histReplace();
+  }
+  function histPop(e) {
+    /* 열려 있는 시트가 있으면 뒤로가기는 그 시트부터 닫습니다 (앱을 나가지 않게) */
+    if (sheetStack.length) {
+      var top = sheetStack[sheetStack.length - 1];
+      if (top && top.close) top.close();
+      histReplace();   /* 방금 지나온 칸을 지금 화면으로 다시 적어 단계가 어긋나지 않게 */
+      return;
+    }
+    var s = e && e.state, tab = 'summary', perf = 'all';
+    if (s && s.mb) { tab = s.tab || 'summary'; perf = s.perf || 'all'; }
+    if (HIST_TABS.indexOf(tab) < 0) tab = 'summary';
+    if (tab === ui.tab && perf === ui.perfSel) return;   /* 이미 그 화면이면 그대로 */
+    ui.tab = tab;
+    ui.perfSel = (tab === 'perf') ? (perf || 'all') : 'all';
+    if (tab === 'trend') ui.year = parseInt(ui.ym.slice(0, 4), 10);
+    render();
+  }
+
+  /* ============================================================
      9. 이벤트
      ============================================================ */
   function bindEvents() {
+    histBoot();
+    if (HIST_ON) window.addEventListener('popstate', histPop);
     document.addEventListener('click', function (e) {
       var el = e.target.closest ? e.target.closest('[data-act]') : null;
       if (!el) return;
@@ -2522,7 +2581,15 @@
   }
 
   var ACT = {
-    tab: function (v) { ui.tab = v; if (v === 'trend') ui.year = parseInt(ui.ym.slice(0, 4), 10); render(); },
+    tab: function (v) {
+      if (v === ui.tab) { render(); return; }
+      var wasPerf = ui.tab === 'perf';
+      ui.tab = v;
+      if (wasPerf) ui.perfSel = 'all';   /* 실적 탭을 떠나면 카드 상세는 접어 둡니다 */
+      if (v === 'trend') ui.year = parseInt(ui.ym.slice(0, 4), 10);
+      histPush();                        /* 뒤로가기로 앞 탭에 돌아올 수 있게 한 칸 쌓기 */
+      render();
+    },
     mon: function (v) { ui.ym = Core.addMonths(ui.ym, parseInt(v, 10)); ui.openCats = {}; ui.openMethods = {}; ui.openDonut = {}; ui.selDate = ''; ui.selWeek = null; render(); },
     today: function () { ui.ym = Core.ymOf(Core.todayStr()); ui.openCats = {}; ui.openMethods = {}; ui.openDonut = {}; ui.selDate = ''; ui.selWeek = null; render(); },
     /* 거래 탭: 한달 달력 ↔ 내역 목록 */
@@ -2606,7 +2673,15 @@
     fclear: function () { ui.q = ''; ui.fKind = ''; ui.fCat = ''; ui.fMethod = ''; render(); },
 
     /* 카드실적 탭 */
-    perfsel: function (v) { ui.perfSel = v || 'all'; render(); },
+    perfsel: function (v) {
+      v = v || 'all';
+      if (v === ui.perfSel) { render(); return; }
+      /* 카드 상세의 '< 한눈에' — 쌓아 둔 상세 칸을 되돌려 히스토리가 쌓이지 않게 */
+      if (v === 'all' && histBackPerf()) return;
+      ui.perfSel = v;
+      if (v !== 'all') histPush();       /* 카드 상세도 한 칸 — 뒤로가기로 한눈에 */
+      render();
+    },
     perfsettings: function () { openPerfSettings(); },
     perfsave: function (v, el) {
       var w = el.closest('.sheetwrap'), goals = {};
