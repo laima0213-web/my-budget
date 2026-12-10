@@ -168,7 +168,7 @@
     trendSeg: 'year', catAll: false, q: '', fKind: '', fCat: '', fMethod: '',
     listView: 'cal',   // 거래 탭 기본 화면: 'cal' 한달 달력 / 'list' 내역 목록
     selDate: '', selWeek: null,   // 달력에서 고른 날짜 · 주 (달을 바꾸면 풀림)
-    openCats: {}, openMethods: {}, openDonut: {},   // 요약에서 펼쳐 둔 분류·결제수단·도넛 분류 (달을 바꾸면 접힘)
+    openCats: {}, openMethods: {},                 // 요약에서 펼쳐 둔 분류·결제수단 (달을 바꾸면 접힘)
     cloudState: 'local', seedApplied: false, lockFail: 0, lockUntil: 0,
     skipPin: false,   // 방금 이메일+비밀번호로 직접 로그인했을 때는 PIN을 또 묻지 않아요
     pinPassed: false,  // 이번에 앱을 연 뒤 PIN을 통과했는지
@@ -830,84 +830,19 @@
       '</svg>';
   }
 
-  /* 카드 하나 — 도넛 + 순위·비중·금액 막대 목록 (줄을 누르면 그 분류 내역이 펼쳐짐)
-     · 도넛은 지출이 있는 분류를 하나도 묶지 않고 그대로 그립니다(식비 3가지는 같은 색).
-     · 목록은 식비 3가지가 2개 이상이면 '식비 전체' 한 줄로 묶어 금액 큰 순서에 세우고,
-       그 줄을 누르면 식비 3가지가 아래로 펼쳐집니다. 세부 줄을 누르면 그 분류의 이 달 내역까지.
-     · 묶음 줄을 펼쳐도 도넛은 그대로라, 색 띠와 목록이 늘 같은 비중을 말합니다. */
-  var DONUT_FOOD_KEY = '__food__';
-  function donutCard(cats) {
+  /* 도넛 그림 — '지출 분류별' 카드 안 위쪽에 들어갑니다.
+     · 지출이 있는 분류를 하나도 묶지 않고 그대로 그리고(식비 3가지는 같은 색),
+       띠 안에 이름·가운데에 총 지출을 적습니다.
+     · 비중·금액·전월·예산과 분류별 내역 펼침은 바로 아래 '지출 분류별' 목록이 맡으므로
+       도넛 그림만 그립니다(같은 내용을 두 번 세우지 않음).
+     · 지출이 0원인 달은 그림 없이 카드의 빈 상태 문구만 남깁니다. */
+  function donutFigure(cats) {
     var dp = donutParts(cats);
-    var out = ['<div class="card donutcard"><h2>' + ic('pie', 15) + ' 어디에 많이 썼을까 <span class="sub">지출 비중</span></h2>'];
-    if (!dp.total) {
-      out.push('<div class="empty">이 달 지출이 쌓이면 어디에 많이 썼는지 그림으로 보여 드려요</div></div>');
-      return { html: out.join(''), total: 0, parts: [] };
-    }
-
-    /* 목록에 세울 줄 — 식비가 2개 이상이면 '식비 전체' 그룹 한 줄로, 아니면 분류 그대로 */
-    var foodParts = [], rows = [], foodTotal = 0;
-    dp.parts.forEach(function (p) { if (p.food) { foodParts.push(p); foodTotal += p.now; } });
-    var grouped = foodParts.length >= 2;
-    if (grouped) {
-      rows.push({ name: DONUT_FOOD_KEY, label: '식비 전체', now: foodTotal, color: DONUT_FOOD,
-        subs: foodParts, group: true });
-      dp.parts.forEach(function (p) { if (!p.food) rows.push(p); });
-    } else {
-      rows = dp.parts.slice();
-    }
-    rows.sort(function (a, b) { return b.now - a.now || (a.name < b.name ? -1 : 1); });
-
-    /* 막대는 목록에 실제로 보이는 줄(묶은 '식비 전체' 포함) 중 가장 큰 비중을 100%로 */
-    var maxShare = 0;
-    rows.forEach(function (p) { if (p.now / dp.total > maxShare) maxShare = p.now / dp.total; });
-
-    function rowBar(p, pad) {
-      var share = p.now / dp.total;
-      var w = Math.max(3, share / maxShare * 100);
-      return '<span class="pc num">' + shareLabel(share) + '</span>' +
-        '<span class="chev" aria-hidden="true">' + (pad.open ? '▾' : '▸') + '</span></span>' +
-        '<span class="dl2"><span class="dbar"><i style="width:' + w.toFixed(1) + '%;background:' + p.color + '"></i></span>' +
-        '<span class="amt num">' + Core.money(p.now) + '원</span></span>';
-    }
-
-    out.push('<div class="donutwrap"><div class="donutbox">' + svgDonut(dp.parts, dp.total) + '</div><div class="dlist">');
-    rows.forEach(function (p) {
-      if (p.group) {
-        /* '식비 전체' — 누르면 세부 식비 3가지가 바로 아래로 펼쳐짐 */
-        var gopen = !!ui.openDonut[DONUT_FOOD_KEY];
-        out.push('<button class="drow dfood' + (gopen ? ' open' : '') + '" data-act="donut-food" data-cat="' + DONUT_FOOD_KEY +
-          '" aria-expanded="' + (gopen ? 'true' : 'false') + '">' +
-          '<span class="dl1"><i class="dot" style="background:' + p.color + '"></i>' +
-          '<span class="nm">식비 전체</span>' +
-          '<span class="dgrp">' + p.subs.length + '개 묶음</span>' +
-          rowBar(p, { open: gopen }) + '</button>');
-        if (gopen) {
-          p.subs.forEach(function (sub) {
-            var sopen = !!ui.openDonut[sub.name];
-            out.push('<button class="drow dsub' + (sopen ? ' open' : '') + '" data-act="donut-cat" data-cat="' + esc(sub.name) +
-              '" aria-expanded="' + (sopen ? 'true' : 'false') + '">' +
-              '<span class="dl1"><i class="dot sm" style="background:' + sub.color + '"></i>' +
-              '<span class="nm"><span class="dbr" aria-hidden="true">└</span>' + esc(sub.name) + '</span>' +
-              rowBar(sub, { open: sopen }) + '</button>');
-            /* 세부 식비 줄을 누르면 그 분류의 이 달 거래 내역이 그 줄 아래에 */
-            if (sopen) out.push(detailRows(Core.catTx(S, ui.ym, sub.name), 'cat', 'dsubrows'));
-          });
-        }
-        return;
-      }
-      var open = !!ui.openDonut[p.name];
-      out.push('<button class="drow' + (open ? ' open' : '') + '" data-act="donut-cat" data-cat="' + esc(p.name) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
-        '<span class="dl1"><i class="dot" style="background:' + p.color + '"></i>' +
-        '<span class="nm">' + esc(p.name) + (p.unknown ? ' <span class="badge warn">설정에 없음</span>' : '') + '</span>' +
-        rowBar(p, { open: open }) + '</button>');
-      if (open) out.push(detailRows(Core.catTx(S, ui.ym, p.name), 'cat'));
-    });
-    out.push('</div></div>');
-    out.push('<p class="hint">' + (grouped
-      ? '식비 ' + foodParts.length + '가지는 <b>식비 전체</b> 한 줄로 묶었어요. 줄을 누르면 세부 항목과 이 달 내역이 펼쳐져요.'
-      : '지출이 있는 분류 ' + dp.count + '개를 큰 순서로 보여 드려요. 분류를 누르면 이 달 내역이 펼쳐져요.') + '</p>');
-    out.push('</div>');
-    return { html: out.join(''), total: dp.total, parts: dp.parts };
+    if (!dp.total) return { html: '', total: 0, parts: [] };
+    return {
+      html: '<div class="catdonut"><div class="donutbox">' + svgDonut(dp.parts, dp.total) + '</div></div>',
+      total: dp.total, parts: dp.parts
+    };
   }
 
   /* ---------- 요약 ---------- */
@@ -948,17 +883,17 @@
       '<div class="calcue-foot"><span class="tiny muted num">' + calSum.spentDays + '일 지출 · 주 평균 ' + Core.money(calSum.avgWeek) + '원</span>' +
       '<button class="chip mini gobtn" data-act="gocal">한달 달력으로 보기 ›</button></div></div>');
 
-    /* 🍩 어디에 많이 썼을까 — 지출 비중 도넛 + 순위 목록 */
+    /* 🍴 지출 분류별 — 카드 위쪽에 지출 비중 도넛, 그 아래에 분류별 목록(전월·예산·내역 펼침) */
     var allCats = Core.catSummary(S, ym, { all: true });
-    var donut = donutCard(allCats);
+    var donut = donutFigure(allCats);
     var catTotal = donut.total;
     var catMax = 0;
     allCats.forEach(function (r) { if (Core.num(r.now) > catMax) catMax = Core.num(r.now); });
-    out.push(donut.html);
 
     var cats = allCats.filter(function (r) { return ui.catAll || r.now || r.prev || r.budget; });
     var catRows = cats.slice(0, ui.catAll ? 99 : 8);
-    out.push('<div class="card"><h2>' + ic('food', 15) + ' 지출 분류별 <span class="sub">이번 달 · 전월 · 예산</span></h2><div class="rows">');
+    out.push('<div class="card catcard"><h2>' + ic('food', 15) + ' 지출 분류별 <span class="sub">이번 달 · 전월 · 예산</span></h2>' +
+      donut.html + '<div class="rows">');
     if (!catRows.length) out.push('<div class="empty">이 달 지출이 아직 없어요</div>');
     catRows.forEach(function (r) {
       var meta = r.prev ? '전월 ' + Core.money(r.prev) + ' (' + Core.signed(r.diff) + ')' : '전월 —';
@@ -2590,8 +2525,8 @@
       histPush();                        /* 뒤로가기로 앞 탭에 돌아올 수 있게 한 칸 쌓기 */
       render();
     },
-    mon: function (v) { ui.ym = Core.addMonths(ui.ym, parseInt(v, 10)); ui.openCats = {}; ui.openMethods = {}; ui.openDonut = {}; ui.selDate = ''; ui.selWeek = null; render(); },
-    today: function () { ui.ym = Core.ymOf(Core.todayStr()); ui.openCats = {}; ui.openMethods = {}; ui.openDonut = {}; ui.selDate = ''; ui.selWeek = null; render(); },
+    mon: function (v) { ui.ym = Core.addMonths(ui.ym, parseInt(v, 10)); ui.openCats = {}; ui.openMethods = {}; ui.selDate = ''; ui.selWeek = null; render(); },
+    today: function () { ui.ym = Core.ymOf(Core.todayStr()); ui.openCats = {}; ui.openMethods = {}; ui.selDate = ''; ui.selWeek = null; render(); },
     /* 거래 탭: 한달 달력 ↔ 내역 목록 */
     listseg: function (v) { ui.listView = v; render(); },
     /* 요약 '이번 달 수입' 카드를 누르면 그 달 수입 내역을 한 번에 (거래 탭 · 내역 목록 · 수입만) */
@@ -2660,9 +2595,6 @@
       render();
       toast('‘' + name + '’을(를) 다시 보여요');
     },
-    'donut-cat': function (v, el) { toggleSumRow('openDonut', el.getAttribute('data-cat'), 'donut-cat', 'data-cat'); },
-    /* '식비 전체' — 세부 식비 3가지를 펼치고 접기 (누른 줄이 화면 밖으로 밀리지 않게) */
-    'donut-food': function () { toggleSumRow('openDonut', DONUT_FOOD_KEY, 'donut-food', 'data-cat'); },
     'sum-method': function (v, el) { toggleSumRow('openMethods', el.getAttribute('data-method'), 'sum-method', 'data-method'); },
     year: function (v) { ui.year += parseInt(v, 10); render(); },
     yearnow: function () { ui.year = new Date().getFullYear(); render(); },
