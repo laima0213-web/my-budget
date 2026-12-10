@@ -649,3 +649,132 @@ nav.bottom .ic svg{display:block}
 
 /* ===== ✏️ 가계부 전체 글씨체 — 온글잎 류뚱체로 통일 ===== */
 html,body,body *{font-family:'KyoboHandwriting2019','Pretendard Variable',Pretendard,sans-serif !important}
+
+/* ============================================================
+   💳 카드실적 탭 (실적) — 승인 시안(card-perf-preview-v3) 그대로
+   파스텔 핑크 바탕 · 짙은 갈색(#2E2422) 테두리 · 둥근 카드 · 2열 그리드
+   ============================================================ */
+body.perf-mode{background:#FCF1F4}
+body.perf-mode header.top{background:linear-gradient(180deg,#FCF1F4F5 70%,#FCF1F400 100%)}
+
+.perf{margin:0 -14px;padding:8px 14px 18px;background:#FCF1F4;color:#2E2422}
+.perf .box{background:#fff;border:2px solid #2E2422;border-radius:20px}
+.perf button{color:inherit;font-family:inherit}
+
+/* 머리 */
+.pf-hdr{display:flex;align-items:center;gap:12px;padding:10px 14px;margin-bottom:10px}
+.pf-av{width:48px;height:48px;border-radius:50%;border:2px solid #2E2422;overflow:hidden;flex:0 0 auto;background:#FDE7EC}
+.pf-av img,.pf-sumpic img,.pf-bav img,.pf-art img,.pf-dart img{width:100%;height:100%;object-fit:cover;display:block}
+.pf-av svg,.pf-sumpic svg,.pf-bav svg,.pf-art svg,.pf-dart svg{width:100%;height:100%;display:block}
+.pf-hmeta{flex:1;min-width:0}
+.pf-ym{display:flex;align-items:center;gap:4px;font-size:13px;color:#7C6E6B;line-height:1.2}
+.pf-mbtn{width:21px;height:21px;border-radius:7px;display:grid;place-items:center;font-size:14px;line-height:1;color:#7C6E6B;background:#FEE8EF;border:1.5px solid #2E2422;padding:0}
+.pf-mbtn:active{transform:scale(.92)}
+.pf-title{font-size:21px;font-weight:700;line-height:1.15;letter-spacing:-.6px;margin-top:1px;white-space:nowrap}
+.pf-setbtn{background:#F7B2C6;border:2px solid #2E2422;border-radius:999px;padding:6px 14px;font-size:14px;font-weight:700;flex:0 0 auto;letter-spacing:-.3px}
+.pf-setbtn:active{transform:scale(.96)}
+
+/* 이번 달 요약 */
+.pf-sum{padding:12px;margin-bottom:10px;display:flex;gap:12px;align-items:center}
+.pf-sumpic{width:72px;height:72px;border-radius:14px;border:2px solid #2E2422;overflow:hidden;flex:0 0 auto;background:#FDE7EC}
+.pf-suminfo{flex:1;min-width:0}
+.pf-sumrow{display:flex;justify-content:space-between;align-items:flex-end;gap:6px;margin-bottom:7px}
+.pf-col{min-width:0}
+.pf-col:last-child{text-align:right}
+.pf-lbl{font-size:10.5px;color:#7C6E6B;white-space:nowrap;line-height:1.3}
+.pf-val{font-size:16px;font-weight:700;line-height:1.15;white-space:nowrap;letter-spacing:-.6px}
+.pf-pill{background:#F7B2C6;border-radius:12px;padding:2px 8px;font-size:13.5px;font-weight:700;display:inline-block;white-space:nowrap;letter-spacing:-.6px}
+.pf-sumsub{border-top:1.5px solid #F1E8EB;padding-top:6px;font-size:11px;color:#7C6E6B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 카드 고르기 알약 */
+.pf-tabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 9px;padding-bottom:2px;scrollbar-width:none}
+.pf-tabs::-webkit-scrollbar{display:none}
+.pf-tab{background:#fff;border:2px solid #2E2422;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700;white-space:nowrap;flex:0 0 auto;line-height:1.25}
+.pf-tab.on{background:#F7B2C6}
+
+/* 목표 안내 띠 */
+.pf-banner{background:#FEE8EF;border:2px solid #2E2422;border-radius:15px;padding:7px 12px;display:flex;align-items:center;gap:9px;margin-bottom:11px;font-size:12.5px;font-weight:700;line-height:1.35;word-break:keep-all}
+.pf-banner>div:last-child{min-width:0}
+.pf-bav{width:28px;height:28px;border-radius:50%;border:1.8px solid #2E2422;overflow:hidden;flex:0 0 auto;background:#FDE7EC}
+
+/* 카드 두 칸씩 */
+.pf-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pf-card{padding:8px 9px 11px;display:block;width:100%;text-align:left;font-size:inherit;line-height:inherit;border-radius:20px;transition:transform .12s}
+.pf-card:active{transform:scale(.985)}
+.pf-art{display:block;width:100%;aspect-ratio:16/10.5;border:2px solid #2E2422;border-radius:13px;overflow:hidden;margin-bottom:8px;background:#FCF1F4}
+.pf-ctop{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:4px}
+.pf-cname{font-size:13px;font-weight:700;display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.3px}
+.pf-dot{width:7px;height:7px;border-radius:50%;background:#EF86A5;display:inline-block;flex:0 0 auto}
+.pf-badge{font-size:10px;border:1.5px solid #2E2422;border-radius:999px;padding:1px 7px;background:#FEE8EF;font-weight:700;white-space:nowrap;flex:0 0 auto;line-height:1.35}
+.pf-badge.free{background:#F3F4F6}
+.pf-camt{display:block;font-size:16px;font-weight:700;line-height:1.1;margin-bottom:6px;letter-spacing:-.7px;white-space:nowrap}
+.pf-camt small{font-size:11px;color:#7C6E6B;font-weight:400;letter-spacing:0}
+.pf-bar{display:block;height:10px;border:1.8px solid #2E2422;border-radius:999px;background:#F4ECEE;overflow:hidden;margin-bottom:7px}
+.pf-bar>i{display:block;height:100%;background:#EF86A5;border-right:1.8px solid #2E2422}
+.pf-bar>i.free{background:#A8D4B4;border-right:0}
+.pf-cdesc{display:block;font-size:11px;color:#2E2422;line-height:1.3;word-break:keep-all;letter-spacing:-.3px}
+.pf-cdesc.muted{color:#7C6E6B}
+.pf-csub{display:block;font-size:10px;color:#7C6E6B;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-cardpre{display:block;margin-top:5px;padding-top:5px;border-top:1.5px dashed #F1E8EB;font-size:10px;font-weight:700;color:#B0516C;line-height:1.35;word-break:keep-all}
+
+.pf-empty{grid-column:1/-1;text-align:center;color:#7C6E6B;font-size:12.5px;padding:22px 10px;line-height:1.55;border:2px dashed #EAD6DE;border-radius:16px;background:#FFF9FB}
+
+/* 카드 자세히 — 이번 달 거래 · 선결제 관리 */
+.pf-dhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.pf-back{background:#fff;border:2px solid #2E2422;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700;line-height:1.3}
+.pf-back:active{transform:scale(.96)}
+.pf-dym{margin-left:auto;font-size:13px;color:#7C6E6B}
+.pf-dcard{padding:10px 12px 12px;margin-bottom:10px}
+.pf-dart{width:100%;height:152px;border:2px solid #2E2422;border-radius:14px;overflow:hidden;margin-bottom:10px;background:#FCF1F4}
+.pf-dcard .pf-camt{font-size:20px}
+.pf-dcard .pf-camt small{font-size:13px}
+.pf-dpre{margin-top:8px;padding:8px 10px;border:1.5px solid #F1B7C8;border-radius:12px;background:#FEE8EF;font-size:12px;color:#8E3350;word-break:keep-all}
+.pf-imgline{margin-top:8px;display:flex;justify-content:flex-end}
+.pf-panel{padding:12px}
+.pf-panel h3{margin:0 0 4px;font-size:15px;font-weight:700;letter-spacing:-.3px}
+.pf-panel h4{margin:14px 0 6px;font-size:13px;font-weight:700;display:flex;align-items:baseline;gap:6px}
+.pf-panel h4 span{margin-left:auto;font-size:11px;color:#7C6E6B;font-weight:400;font-variant-numeric:tabular-nums}
+.pf-hint{margin:0 0 10px;font-size:11.5px;color:#7C6E6B;line-height:1.5;word-break:keep-all}
+.pf-pprow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pf-pprow label{font-size:12px;font-weight:700;color:#2E2422}
+.pf-ppin{display:flex;align-items:center;gap:6px;margin-left:auto}
+.pf-ppin input{width:104px;border:2px solid #2E2422;border-radius:11px;padding:7px 9px;font-size:14px;font-weight:700;text-align:right;background:#fff;outline:none;font-variant-numeric:tabular-nums;color:#2E2422}
+.pf-ppin span{font-size:12px;color:#7C6E6B}
+.pf-mini{background:#F7B2C6;border:2px solid #2E2422;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:700;line-height:1.35}
+.pf-mini:active{transform:scale(.96)}
+.pf-mini.ghost{background:#fff}
+.pf-ppsum{display:flex;flex-direction:column;gap:2px;margin-top:10px;padding:8px 10px;border-radius:12px;background:#FEE8EF;font-size:11.5px;color:#7C6E6B}
+.pf-ppsum b{font-size:12.5px;color:#8E3350;font-weight:700}
+
+.pf-txlist{display:flex;flex-direction:column;gap:5px}
+.pf-tx{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 9px;border:1.5px solid #F1E8EB;border-radius:12px;background:#FFFDFE;font-size:12.5px;line-height:1.3}
+.pf-tx.on{background:#FEE8EF;border-color:#F1B7C8}
+.pf-chk{width:19px;height:19px;flex:0 0 auto;border:2px solid #2E2422;border-radius:6px;display:grid;place-items:center;font-size:12px;font-weight:700;background:#fff;line-height:1}
+.pf-tx.on .pf-chk{background:#F7B2C6}
+.pf-td{flex:0 0 auto;width:36px;color:#7C6E6B;font-size:11px;font-weight:700}
+.pf-ti{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.pf-ta{flex:0 0 auto;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* 설정 시트 */
+.pf-setrow{padding:9px 0;border-bottom:1px dashed #EDE7DA}
+.pf-setrow:last-of-type{border-bottom:0}
+.pf-setname{font-size:13px;font-weight:800;margin-bottom:6px}
+.pf-set2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pf-set2 .field{margin-bottom:6px}
+
+/* 하단 내비 6칸 (요약 · 거래 · + · 추이 · 고정비 · 실적) */
+nav.bottom button.nav{font-size:10px;padding:0 2px;min-width:0}
+nav.bottom .fabwrap{flex:0 0 64px}
+nav.bottom button.nav>span:last-child{white-space:nowrap}
+/* 실적 탭에서는 내비의 + 도 시안처럼 핑크로 */
+body.perf-mode button.fab{background:#F7B2C6;color:#2E2422;border:2px solid #2E2422;box-shadow:0 8px 16px -10px rgba(180,90,120,.55)}
+body.perf-mode nav.bottom button.nav.on{color:#2E2422;background:#FEE8EF;border:2px solid #2E2422;border-radius:12px;margin:8px 4px;height:calc(100% - 16px)}
+@media (max-width:359px){
+  nav.bottom button.nav{font-size:9px}
+  nav.bottom .fabwrap{flex:0 0 56px}
+  button.fab{width:48px;height:48px;font-size:22px}
+  .pf-title{font-size:19px}
+  .pf-sumrow{gap:4px}
+  .pf-val{font-size:14.5px}
+  .pf-pill{font-size:12.5px}
+}

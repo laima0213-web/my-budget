@@ -171,12 +171,23 @@
     openCats: {}, openMethods: {}, openDonut: {},   // 요약에서 펼쳐 둔 분류·결제수단·도넛 분류 (달을 바꾸면 접힘)
     cloudState: 'local', seedApplied: false, lockFail: 0, lockUntil: 0,
     skipPin: false,   // 방금 이메일+비밀번호로 직접 로그인했을 때는 PIN을 또 묻지 않아요
-    pinPassed: false  // 이번에 앱을 연 뒤 PIN을 통과했는지
+    pinPassed: false,  // 이번에 앱을 연 뒤 PIN을 통과했는지
+    perfSel: 'all'      // 실적 탭에서 고른 카드 ('all' = 한눈에)
   };
   var memPrefs = {};
 
   function defaultCats() {
     return ['식비', '교통', '생활용품', '주거·공과금', '병원·약국', '문화·여가', '경조사', '기타'];
+  }
+  /* 카드실적 탭의 다섯 카드 — 기본 목표는 신한 30만원, 나머지는 조건 없음(0원) */
+  function defaultCardGoals() {
+    return {
+      shinhan: { goal: 300000, alias: '신한카드' },
+      kb: { goal: 0, alias: '국민카드' },
+      samsung: { goal: 0, alias: '삼성카드' },
+      yangka: { goal: 0, alias: '양카' },
+      bc: { goal: 0, alias: '비씨카드' }
+    };
   }
   function emptyState() {
     return {
@@ -190,7 +201,9 @@
         budgetBasis: 'var',   /* 오늘 남은 돈: 'var' 고정비 빼고(기본) · 'all' 고정비 포함 */
         assetCols: ['입출금·현금', '예금·적금', '투자(주식·펀드)', '연금', '기타 자산'],
         assetStart: Core.ymOf(Core.todayStr()),
-        hiddenCats: []       /* 설정에 없는 분류 중 '목록에서 숨기기'로 감춘 이름 (거래는 그대로) */
+        hiddenCats: [],      /* 설정에 없는 분류 중 '목록에서 숨기기'로 감춘 이름 (거래는 그대로) */
+        cardGoals: defaultCardGoals(),   /* 실적 탭: 카드별 목표 실적·별칭 */
+        cardPrepay: {}                   /* 실적 탭: 카드·월별 직접 선결제 금액 { ym: { 결제수단: 금액 } } */
       },
       /* updatedAt 을 0 으로 두는 이유:
          로그인 전(빈 화면) 상태가 '지금 시각'을 들고 있으면, 클라우드보다 최신이라고 판단해
@@ -218,9 +231,39 @@
     out.settings.monthBudget = Core.num(out.settings.monthBudget);
     out.settings.budgetBasis = out.settings.budgetBasis === 'all' ? 'all' : 'var';
     out.settings.hiddenCats = (out.settings.hiddenCats || []).slice();
+    /* 카드실적: 목표·별칭은 숫자로 저장된 예전 값도 받아들이고, 빠진 카드는 기본값으로 채웁니다 */
+    var rawGoals = out.settings.cardGoals || {}, goals = {};
+    Object.keys(defaultCardGoals()).forEach(function (k) {
+      var d = defaultCardGoals()[k], v = rawGoals[k];
+      if (typeof v === 'number') goals[k] = { goal: Core.num(v), alias: d.alias };
+      else if (v && typeof v === 'object') goals[k] = { goal: Core.num(v.goal), alias: (v.alias && String(v.alias).trim()) ? String(v.alias) : d.alias };
+      else goals[k] = d;
+    });
+    Object.keys(rawGoals).forEach(function (k) {
+      if (goals[k]) return;
+      var v = rawGoals[k];
+      if (typeof v === 'number') goals[k] = { goal: Core.num(v), alias: k };
+      else if (v && typeof v === 'object') goals[k] = { goal: Core.num(v.goal), alias: (v.alias && String(v.alias).trim()) ? String(v.alias) : k };
+    });
+    out.settings.cardGoals = goals;
+    var rawPre = out.settings.cardPrepay || {}, pre = {};
+    Object.keys(rawPre).forEach(function (m) {
+      var one = rawPre[m];
+      if (!one || typeof one !== 'object') return;
+      var keep = {};
+      Object.keys(one).forEach(function (mt) { var n = Core.num(one[mt]); if (n) keep[mt] = n; });
+      if (Object.keys(keep).length) pre[m] = keep;
+    });
+    out.settings.cardPrepay = pre;
+    /* 카드 그림은 개인 DB(ledgers/<uid>/cardImgs)에서만 옵니다. S 를 통째로 저장해도 잃지 않게 여기서 보관합니다. */
+    out.cardImgs = (out.cardImgs && typeof out.cardImgs === 'object') ? out.cardImgs : {};
     out.tx = arrOf(out.tx).map(function (t) {
-      return { id: t.id || uid(), date: t.date, kind: t.kind || '지출', cat: t.cat || '', item: t.item || '',
+      var r = { id: t.id || uid(), date: t.date, kind: t.kind || '지출', cat: t.cat || '', item: t.item || '',
         amount: Core.num(t.amount), method: t.method || '', memo: t.memo || '' };
+      /* 실적 탭에서 켠 '선결 ✓'와 고정비에서 넣은 표시는 거래를 고쳐도 잃지 않습니다 */
+      if (t.prepaid) r.prepaid = true;
+      if (t.fixedId) r.fixedId = t.fixedId;
+      return r;
     });
     out.fixed = arrOf(out.fixed).map(function (f) {
       var r = { id: f.id || uid(), item: f.item || '', cat: f.cat || '', amount: Core.num(f.amount),
@@ -263,8 +306,7 @@
     try { if (window.BroadcastChannel) { var ch = new BroadcastChannel(APP.BCAST); ch.postMessage({ t: 'patch' }); ch.close(); } } catch (e) {}
     if (Cloud.ready) Cloud.queuePush();
     if (opts.render !== false) render();
-  }
-  function saveLocal() {
+  }  function saveLocal() {
     try { localStorage.setItem(APP.LS, JSON.stringify(S)); } catch (e) { /* 저장 못 하는 환경 */ }
     try { if (window.BroadcastChannel) { var ch = new BroadcastChannel(APP.BCAST); ch.postMessage({ t: 'patch' }); ch.close(); } } catch (e) {}
   }
@@ -353,6 +395,7 @@
       var db = firebase.app('budget').database();
       self.ref = db.ref(CLOUD.DB_ROOT);
       self.ready = true; ui.cloudState = 'live';
+      self.loadCardImgs();
       try {
         db.ref('.info/connected').on('value', function (s) { ui.cloudState = (s && s.val()) ? 'live' : 'offline'; });
       } catch (e) {}
@@ -395,8 +438,10 @@
     },
     detach: function () {
       try { if (this.ref) this.ref.off(); } catch (e) {}
-      this.ref = null; this.ready = false; this.uid = null;
+      try { if (this.imgRef) this.imgRef.off(); } catch (e) {}
+      this.ref = null; this.imgRef = null; this.ready = false; this.uid = null;
       this.valueBound = false; this.pinChecked = false;
+      this.imgBound = false;
     },
     signIn: function (email, pw) {
       return new Promise(function (res, rej) {
@@ -411,8 +456,11 @@
        이때 save() 를 쓰면 updatedAt 이 새로 매겨지고 다시 클라우드로 올라가,
        '올림 → 내려옴 → 또 올림' 이 끝없이 반복됩니다. 그래서 이 기기에만 적고 올리지 않습니다. */
     applyRemote: function (root) {
+      var prevImgs = (S && S.cardImgs) || null;
       S = normalize(root);
       if (root && root.updatedAt) S.updatedAt = root.updatedAt;
+      /* 카드 그림은 별도 칸(cardImgs)에서 따로 받아 두므로, 본문에 없어도 잃지 않게 합칩니다 */
+      if (prevImgs && (!S.cardImgs || !Object.keys(S.cardImgs).length)) S.cardImgs = prevImgs;
       saveLocal();
     },
     pushAll: function () {
@@ -424,6 +472,29 @@
       var self = this;
       clearTimeout(self.pushTimer);
       self.pushTimer = setTimeout(function () { self.pushAll(); }, 700);
+    },
+    /* ---------- 카드 그림(개인 DB 전용) ----------
+       그림은 공개 저장소에 올리지 않고 개인 DB 의 ledgers/<uid>/cardImgs 에만 둡니다.
+       카드·월 데이터(tx·settings)와 다른 칸이라, 가계부를 저장해도 그림이 지워지지 않아요. */
+    loadCardImgs: function () {
+      var self = this;
+      if (!self.ready || self.imgBound) return;
+      self.imgBound = true;
+      var db = firebase.app('budget').database();
+      self.imgRef = db.ref(CLOUD.DB_ROOT + '/cardImgs');
+      self.imgRef.on('value', function (snap) {
+        var v = snap.val();
+        if (!v || typeof v !== 'object') return;
+        S.cardImgs = v;
+        saveLocal();
+        if (ui.tab === 'perf') render();
+      }, function () {});
+    },
+    setCardImg: function (key, url) {
+      var self = this;
+      if (!self.ready) return Promise.resolve(false);
+      var db = firebase.app('budget').database();
+      return db.ref(CLOUD.DB_ROOT + '/cardImgs/' + key).set(url).then(function () { return true; }).catch(function () { return false; });
     }
   };
 
@@ -534,11 +605,14 @@
      ============================================================ */
   function render() {
     $$('#nav .nav').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === ui.tab); });
+    /* 카드실적 탭은 시안대로 파스텔 핑크 화면이라 앱 바탕도 그 탭에서만 핑크로 바뀝니다 */
+    try { document.body.classList.toggle('perf-mode', ui.tab === 'perf'); } catch (e) {}
     var v = $('#view');
     if (ui.tab === 'summary') v.innerHTML = viewSummary();
     else if (ui.tab === 'list') v.innerHTML = viewList();
     else if (ui.tab === 'trend') v.innerHTML = viewTrend();
     else if (ui.tab === 'fixed') v.innerHTML = viewFixed();
+    else if (ui.tab === 'perf') v.innerHTML = viewPerf();
     else if (ui.tab === 'settings') v.innerHTML = viewSettings();
     if (ui.tab === 'list') { var q = $('#q'); if (q) { q.value = ui.q; } }
     /* 순서 바꾸기처럼 제자리에 머물러야 하는 동작은 holdScroll()로 잠깐 위치를 잡아 둡니다.
@@ -1591,6 +1665,261 @@
     return (p && p.round) ? base + ' · ' + p.round.k + '/' + p.round.n + '회차' : base;
   }
 
+  /* ============================================================
+     6-b. 카드실적 탭 (실적)
+     ------------------------------------------------------------
+     · 이번 달 거래(지출·할부)를 결제수단별로 자동 합산합니다.
+     · 목표 실적·별칭은 S.settings.cardGoals, 직접 선결 금액은 S.settings.cardPrepay[ym][method],
+       거래별 '선결 ✓'는 tx.prepaid 에 저장합니다.
+     · 카드 그림은 개인 DB(ledgers/<uid>/cardImgs → S.cardImgs)에서 오고,
+       그림이 없으면 cardart.js 의 그림으로 그립니다.
+     ============================================================ */
+  var PERF_CARDS = [
+    { key: 'shinhan', label: '신한카드', match: /신한/ },
+    { key: 'kb', label: '국민카드', match: /국민|KB/i },
+    { key: 'samsung', label: '삼성카드', match: /삼성/ },
+    { key: 'yangka', label: '양카', match: /양카|양산/ },
+    { key: 'bc', label: '비씨카드', match: /비씨|BC/i }
+  ];
+  var PERF_NOCARD = /현금|상품권|포인트|계좌|이체/;   /* 실적 카드로 보지 않는 결제수단 */
+
+  function perfMethods() {
+    var out = (S.settings.methods || []).slice();
+    (S.tx || []).forEach(function (t) { if (t.method && out.indexOf(t.method) < 0) out.push(t.method); });
+    return out;
+  }
+  /* 카드 한 장씩 — 가계부의 결제수단 이름(신한카드·국민카드·양카…)과 이어 붙입니다 */
+  function perfDefs() {
+    var methods = perfMethods(), used = {}, defs = [], goals = S.settings.cardGoals || {};
+    PERF_CARDS.forEach(function (d) {
+      var m = null;
+      for (var i = 0; i < methods.length; i++) if (!used[methods[i]] && d.match.test(methods[i])) { m = methods[i]; break; }
+      if (m) used[m] = 1;
+      var g = goals[d.key] || {};
+      defs.push({ key: d.key, label: (g.alias && String(g.alias).trim()) || d.label, method: m, base: d.label });
+    });
+    methods.forEach(function (m) {
+      if (used[m] || PERF_NOCARD.test(m)) return;
+      var g = goals['m:' + m] || {};
+      defs.push({ key: 'm:' + m, label: (g.alias && String(g.alias).trim()) || m, method: m, base: m });
+    });
+    return defs;
+  }
+  function perfShort(name) { return String(name || '').replace(/\s*카드$/, ''); }
+  function perfGoalLabel(n) {
+    n = Math.round(Core.num(n));
+    if (n >= 10000 && n % 10000 === 0) return (n / 10000) + '만';
+    return Core.money(n) + '원';
+  }
+
+  function perfData() {
+    var ym = ui.ym, goals = S.settings.cardGoals || {}, prepays = S.settings.cardPrepay || {};
+    var txAll = (S.tx || []).filter(function (t) {
+      return Core.ymOf(t.date) === ym && (t.kind === '지출' || t.kind === '할부');
+    });
+    var rows = [], total = 0, freeTotal = 0, mission = 0, goalRows = 0, firstGoal = null;
+    perfDefs().forEach(function (d) {
+      var g = goals[d.key] || {}, goal = Core.num(g.goal);
+      var my = d.method ? txAll.filter(function (t) { return (t.method || '') === d.method; }) : [];
+      var spend = 0, checked = 0;
+      my.forEach(function (t) { spend += Core.num(t.amount); if (t.prepaid) checked += Math.abs(Core.num(t.amount)); });
+      my = my.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+      var manual = Core.num((prepays[ym] || {})[d.method || d.label]);
+      var prepay = checked + manual;
+      var remain = goal > 0 ? Math.max(0, goal - spend) : 0;
+      var row = { key: d.key, label: d.label, base: d.base, method: d.method, goal: goal, spend: spend,
+        remain: remain, checked: checked, manual: manual, prepay: prepay,
+        billed: Math.max(0, spend - prepay), cnt: my.length, tx: my };
+      total += spend;
+      if (goal <= 0) freeTotal += spend;
+      else { goalRows++; if (remain > 0) mission++; if (!firstGoal) firstGoal = row; }
+      rows.push(row);
+    });
+    return { ym: ym, rows: rows, total: total, freeTotal: freeTotal, mission: mission, goalRows: goalRows, firstGoal: firstGoal };
+  }
+
+  function perfImgSrc(key) { return (S.cardImgs && S.cardImgs[key]) || ''; }
+  function perfArtHtml(key) {
+    var src = perfImgSrc(key);
+    if (src) return '<img src="' + esc(src) + '" alt="">';
+    return window.CardArt ? window.CardArt.scene(key) : '';
+  }
+  function perfFace(key, ear) {
+    var src = perfImgSrc(key);
+    if (src) return '<img src="' + esc(src) + '" alt="">';
+    return window.CardArt ? window.CardArt.avatar('#FDE7EC', '#FFFCF6', ear || 'round') : '';
+  }
+
+  function perfHeader() {
+    return '<div class="box pf-hdr">' +
+      '<div class="pf-av">' + perfFace('hdr', 'round') + '</div>' +
+      '<div class="pf-hmeta"><div class="pf-ym">' +
+        '<button class="pf-mbtn" data-act="mon" data-v="-1" aria-label="이전 달">‹</button>' +
+        '<span class="num">' + esc(ui.ym.slice(0, 4)) + '.' + esc(ui.ym.slice(5, 7)) + '</span>' +
+        '<button class="pf-mbtn" data-act="mon" data-v="1" aria-label="다음 달">›</button>' +
+      '</div><div class="pf-title">은혜의 카드실적</div></div>' +
+      '<button class="pf-setbtn" data-act="perfsettings">+ 설정</button></div>';
+  }
+
+  function perfCardHtml(r) {
+    var goal = r.goal > 0;
+    var pct = goal ? Math.min(100, r.spend / r.goal * 100) : 100;
+    var desc = goal ? (r.remain > 0 ? '남은 실적 ' + Core.money(r.remain) + '원' : '실적 채웠어요 ✓') : '전월 실적 조건 없음';
+    var sub = r.method ? "가계부 '" + r.method + "' 자동연동" : '가계부에 맞는 결제수단이 없어요';
+    var pre = r.prepay > 0 ? '<span class="pf-cardpre num">선결 ' + Core.money(r.prepay) + '원 · 남은 청구 ' + Core.money(r.billed) + '원</span>' : '';
+    return '<button class="box pf-card" data-act="perfsel" data-v="' + esc(r.key) + '" aria-label="' + esc(r.label) + ' 자세히">' +
+      '<span class="pf-art">' + perfArtHtml(r.key) + '</span>' +
+      '<span class="pf-ctop"><span class="pf-cname"><i class="pf-dot"></i>' + esc(r.label) + '</span>' +
+      '<span class="pf-badge' + (goal ? '' : ' free') + '">' + (goal ? esc(perfGoalLabel(r.goal)) : '조건없음') + '</span></span>' +
+      '<span class="pf-camt num">' + Core.money(r.spend) + '원 <small>/ ' + (goal ? esc(perfGoalLabel(r.goal)) : '자유') + '</small></span>' +
+      '<span class="pf-bar"><i class="' + (goal ? '' : 'free') + '" style="width:' + pct.toFixed(1) + '%"></i></span>' +
+      '<span class="pf-cdesc' + (goal ? '' : ' muted') + '">' + desc + '</span>' +
+      '<span class="pf-csub">' + esc(sub) + '</span>' + pre +
+      '</button>';
+  }
+
+  function viewPerf() {
+    var d = perfData();
+    if (ui.perfSel && ui.perfSel !== 'all') {
+      var sel = null;
+      d.rows.forEach(function (r) { if (r.key === ui.perfSel) sel = r; });
+      if (sel) return viewPerfDetail(sel);
+      ui.perfSel = 'all';
+    }
+    var out = ['<div class="perf">'];
+    out.push(perfHeader());
+
+    /* 이번 달 요약 */
+    var first = d.firstGoal;
+    var subTxt = first
+      ? perfShort(first.label) + ' ' + Core.money(first.spend) + '원 · 실적없는 카드 ' + Core.money(d.freeTotal) + '원'
+      : '이번 달 카드 사용 내역이 아직 없어요';
+    out.push('<div class="box pf-sum"><div class="pf-sumpic">' + perfFace('sum', 'round') + '</div>' +
+      '<div class="pf-suminfo"><div class="pf-sumrow">' +
+      '<div class="pf-col"><div class="pf-lbl">이번 달 사용</div><div class="pf-val num">' + Core.money(d.total) + '원</div></div>' +
+      '<div class="pf-col"><div class="pf-lbl">' + esc(first ? perfShort(first.label) : '신한') + ' 남은 실적</div>' +
+      '<div class="pf-pill num">' + (first ? Core.money(first.remain) + '원' : '—') + '</div></div>' +
+      '<div class="pf-col"><div class="pf-lbl">미션</div><div class="pf-val num">' + d.mission + '개</div></div>' +
+      '</div><div class="pf-sumsub num">' + esc(subTxt) + '</div></div></div>');
+
+    /* 카드 고르기 */
+    out.push('<div class="pf-tabs">' +
+      '<button class="pf-tab' + (ui.perfSel === 'all' ? ' on' : '') + '" data-act="perfsel" data-v="all">한눈에</button>');
+    d.rows.forEach(function (r) {
+      if (r.key.indexOf('m:') === 0 && !(r.spend || r.goal || r.prepay)) return;
+      out.push('<button class="pf-tab' + (ui.perfSel === r.key ? ' on' : '') + '" data-act="perfsel" data-v="' + esc(r.key) + '">' + esc(perfShort(r.label)) + '</button>');
+    });
+    out.push('</div>');
+
+    /* 목표 안내 띠 */
+    var banner;
+    if (first) {
+      banner = first.remain > 0
+        ? esc(perfShort(first.label)) + ' 목표까지 <b>' + Core.money(first.remain) + '원</b> 남음' +
+          (d.goalRows > 1 ? ' (목표 있는 카드 ' + d.goalRows + '개)' : ' (나머지 조건 없음)')
+        : esc(perfShort(first.label)) + ' 목표 ' + esc(perfGoalLabel(first.goal)) + ' 실적 채웠어요';
+    } else {
+      banner = '목표 실적이 있는 카드가 없어요 · <b>+ 설정</b>에서 정할 수 있어요';
+    }
+    out.push('<div class="pf-banner"><div class="pf-bav">' + perfFace('ban', 'cat') + '</div><div>' + banner + '</div></div>');
+
+    /* 카드 두 칸씩 */
+    out.push('<div class="pf-grid">');
+    var shown = 0;
+    d.rows.forEach(function (r) {
+      if (!(r.spend > 0 || r.goal > 0 || r.prepay > 0)) return;
+      shown++;
+      out.push(perfCardHtml(r));
+    });
+    if (!shown) out.push('<div class="pf-empty">이번 달 카드 사용 내역이 아직 없어요.<br>거래 탭에서 카드로 적으면 여기에 자동으로 모여요</div>');
+    out.push('</div></div>');
+    return out.join('');
+  }
+
+  function viewPerfDetail(r) {
+    var goal = r.goal > 0;
+    var pct = goal ? Math.min(100, r.spend / r.goal * 100) : 100;
+    var desc = goal ? (r.remain > 0 ? '남은 실적 ' + Core.money(r.remain) + '원' : '실적 채웠어요 ✓') : '전월 실적 조건 없음';
+    var out = ['<div class="perf">'];
+    out.push('<div class="pf-dhead"><button class="pf-back" data-act="perfsel" data-v="all">‹ 한눈에</button>' +
+      '<span class="pf-dym num">' + esc(ui.ym.slice(0, 4)) + '.' + esc(ui.ym.slice(5, 7)) + '</span></div>');
+
+    out.push('<div class="box pf-dcard">' +
+      '<div class="pf-dart">' + perfArtHtml(r.key) + '</div>' +
+      '<div class="pf-ctop"><div class="pf-cname"><i class="pf-dot"></i>' + esc(r.label) + '</div>' +
+      '<div class="pf-badge' + (goal ? '' : ' free') + '">' + (goal ? esc(perfGoalLabel(r.goal)) : '조건없음') + '</div></div>' +
+      '<div class="pf-camt num">' + Core.money(r.spend) + '원 <small>/ ' + (goal ? esc(perfGoalLabel(r.goal)) : '자유') + '</small></div>' +
+      '<div class="pf-bar"><i class="' + (goal ? '' : 'free') + '" style="width:' + pct.toFixed(1) + '%"></i></div>' +
+      '<div class="pf-cdesc' + (goal ? '' : ' muted') + '">' + desc + '</div>' +
+      '<div class="pf-csub">' + esc(r.method ? "가계부 '" + r.method + "' 자동연동" : '가계부에 맞는 결제수단이 없어요') + '</div>' +
+      (r.prepay > 0 ? '<div class="pf-dpre num">선결 <b>' + Core.money(r.prepay) + '원</b> · 남은 청구 <b>' + Core.money(r.billed) + '원</b></div>' : '') +
+      '<div class="pf-imgline"><button class="pf-mini ghost" data-act="perfimg" data-v="' + esc(r.key) + '">카드 그림 바꾸기</button></div>' +
+      '</div>');
+
+    out.push('<div class="box pf-panel">' +
+      '<h3>선결제 관리</h3>' +
+      '<p class="pf-hint">선결해 둔 금액을 적어 두면 <b>남은 청구</b>를 따로 보여 줘요. 실적에는 이번 달 사용액 전체가 그대로 인정돼요.</p>' +
+      '<div class="pf-pprow"><label for="ppAmt">직접 선결 금액</label>' +
+      '<div class="pf-ppin"><input id="ppAmt" type="number" inputmode="numeric" placeholder="0" value="' + (r.manual ? Math.round(r.manual) : '') + '"><span>원</span>' +
+      '<button class="pf-mini" data-act="ppsave" data-v="' + esc(r.key) + '">저장</button></div></div>' +
+      '<div class="pf-ppsum"><span class="num">체크한 거래 ' + Core.money(r.checked) + '원 · 직접 ' + Core.money(r.manual) + '원</span>' +
+      '<b class="num">선결 ' + Core.money(r.prepay) + '원 · 남은 청구 ' + Core.money(r.billed) + '원</b></div>' +
+      '<h4>이번 달 거래 <span class="num">' + r.cnt + '건 · ' + Core.money(r.spend) + '원</span></h4>');
+
+    if (!r.tx.length) {
+      out.push('<div class="pf-empty">이 카드로 적은 이번 달 거래가 없어요</div>');
+    } else {
+      out.push('<div class="pf-txlist">');
+      r.tx.forEach(function (t) {
+        var on = !!t.prepaid;
+        out.push('<button class="pf-tx' + (on ? ' on' : '') + '" data-act="perfprev" data-v="' + esc(t.id) + '" aria-pressed="' + on + '">' +
+          '<span class="pf-chk" aria-hidden="true">' + (on ? '✓' : '') + '</span>' +
+          '<span class="pf-td num">' + esc(String(t.date).slice(5).replace('-', '/')) + '</span>' +
+          '<span class="pf-ti">' + esc(t.item || t.cat || '(항목 없음)') + '</span>' +
+          '<span class="pf-ta num">' + Core.money(t.amount) + '</span></button>');
+      });
+      out.push('</div>');
+    }
+    out.push('<p class="pf-hint" style="margin-top:10px">거래를 누르면 <b>선결 ✓</b>가 켜지고 꺼져요. 켜 둔 금액은 위 선결 합계에 더해져요.</p>');
+    out.push('</div></div>');
+    return out.join('');
+  }
+
+  /* 카드 그림 바꾸기 — 고른 사진을 180×180 으로 잘라 개인 DB(cardImgs)에만 올립니다 */
+  function perfReadImage(file, cb) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var side = 180, c = document.createElement('canvas');
+          c.width = side; c.height = side;
+          var g = c.getContext('2d');
+          var r = Math.min(img.width, img.height);
+          g.drawImage(img, (img.width - r) / 2, (img.height - r) / 2, r, r, 0, 0, side, side);
+          cb(c.toDataURL('image/jpeg', 0.78));
+        } catch (e) { cb(''); }
+      };
+      img.onerror = function () { cb(''); };
+      img.src = fr.result;
+    };
+    fr.onerror = function () { cb(''); };
+    fr.readAsDataURL(file);
+  }
+
+  function openPerfSettings() {
+    var defs = perfDefs();
+    var html = '<p class="hint" style="margin-top:0">카드마다 목표 실적과 별칭을 정해요. 0원이면 ‘조건없음’으로 보여 줘요. 목표는 실적 탭의 진행률과 남은 금액에 바로 쓰여요.</p>';
+    html += defs.map(function (d) {
+      var g = (S.settings.cardGoals || {})[d.key] || {};
+      return '<div class="pf-setrow"><div class="pf-setname">' + esc(d.base) + '</div>' +
+        '<div class="pf-set2"><div class="field"><label>별칭</label><input type="text" class="cgAlias" data-k="' + esc(d.key) + '" value="' + esc(d.label) + '"></div>' +
+        '<div class="field"><label>목표 실적 (원)</label><input type="number" inputmode="numeric" class="cgGoal" data-k="' + esc(d.key) + '" value="' + (Core.num(g.goal) || '') + '" placeholder="0"></div></div></div>';
+    }).join('');
+    html += '<div class="btnrow"><button class="btn ghost" data-close="1">취소</button><button class="btn" data-act="perfsave">저장</button></div>';
+    sheet('카드실적 설정', html);
+  }
+
   /* ---------- 설정 ---------- */
   function viewSettings() {
     var out = [];
@@ -1814,7 +2143,13 @@
         var method = (st.d.kind === '수입') ? '' : st.d.method;
         if (editing) {
           var i = S.tx.findIndex(function (t) { return t.id === d.id; });
-          if (i >= 0) S.tx[i] = { id: d.id, date: date, kind: st.d.kind, cat: st.d.cat, item: item, amount: amount, method: method, memo: memo };
+          if (i >= 0) {
+            var rec = { id: d.id, date: date, kind: st.d.kind, cat: st.d.cat, item: item, amount: amount, method: method, memo: memo };
+            /* 실적 탭의 선결 체크·고정비 연결은 거래를 고쳐도 그대로 둡니다 */
+            if (d.prepaid) rec.prepaid = true;
+            if (d.fixedId) rec.fixedId = d.fixedId;
+            S.tx[i] = rec;
+          }
         } else {
           S.tx.push({ id: uid(), date: date, kind: st.d.kind, cat: st.d.cat, item: item, amount: amount, method: method, memo: memo });
           ui.ym = Core.ymOf(date);
@@ -2269,6 +2604,71 @@
     fkind: function (v) { ui.fKind = v; render(); },
     fclear: function () { ui.q = ''; ui.fKind = ''; ui.fCat = ''; ui.fMethod = ''; render(); },
 
+    /* 카드실적 탭 */
+    perfsel: function (v) { ui.perfSel = v || 'all'; render(); },
+    perfsettings: function () { openPerfSettings(); },
+    perfsave: function (v, el) {
+      var w = el.closest('.sheetwrap'), goals = {};
+      $$('.cgGoal', w).forEach(function (inp) {
+        var k = inp.getAttribute('data-k');
+        var al = $('.cgAlias[data-k="' + k + '"]', w);
+        var cur = (S.settings.cardGoals || {})[k] || {};
+        goals[k] = {
+          goal: Math.max(0, Math.round(Core.num(inp.value))),
+          alias: (al && al.value.trim()) || cur.alias || k
+        };
+      });
+      S.settings.cardGoals = goals;
+      save({ render: false });
+      w.close();
+      ui.perfSel = 'all';
+      render();
+      toast('카드실적 설정을 저장했어요');
+    },
+    perfprev: function (id) {
+      var t = (S.tx || []).filter(function (x) { return x.id === id; })[0];
+      if (!t) return;
+      t.prepaid = !t.prepaid;
+      save({ render: false });
+      renderKeep();
+      haptic(8);
+      toast(t.prepaid ? '선결로 표시했어요' : '선결 표시를 풀었어요');
+    },
+    ppsave: function (v, el) {
+      var inp = $('#ppAmt');
+      var n = Math.max(0, Math.round(Core.num(inp && inp.value)));
+      var row = null, key = el.getAttribute('data-v');
+      perfData().rows.forEach(function (r) { if (r.key === key) row = r; });
+      var mk = row ? (row.method || row.label) : key;
+      var pre = S.settings.cardPrepay || (S.settings.cardPrepay = {});
+      if (!pre[ui.ym]) pre[ui.ym] = {};
+      if (n) pre[ui.ym][mk] = n; else delete pre[ui.ym][mk];
+      if (!Object.keys(pre[ui.ym]).length) delete pre[ui.ym];
+      save({ render: false });
+      renderKeep();
+      toast(n ? '직접 선결 금액을 ' + Core.money(n) + '원으로 했어요' : '직접 선결 금액을 비웠어요');
+    },
+    perfimg: function (key) {
+      var inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/*';
+      inp.onchange = function () {
+        var f = inp.files && inp.files[0]; if (!f) return;
+        perfReadImage(f, function (url) {
+          if (!url) { toast('그림을 읽지 못했어요'); return; }
+          if (!S.cardImgs) S.cardImgs = {};
+          S.cardImgs[key] = url;
+          save({ render: false });
+          if (Cloud.ready) {
+            Cloud.setCardImg(key, url).then(function (ok) {
+              toast(ok ? '카드 그림을 바꿨어요' : '이 기기에만 바뀌었어요 · 연결을 확인해 주세요');
+            });
+          } else toast('이 기기에만 바뀌었어요');
+          renderKeep();
+        });
+      };
+      inp.click();
+    },
+
     /* 분류·결제수단 관리 */
     catsheet: function () { openCatSheet(); },
     catseg: function (v, el) { var w = el.closest('.sheetwrap'); w.catState.seg = v; w.redraw(); },
@@ -2571,6 +2971,6 @@
   window.__budget = { get S() { return S; }, get ui() { return ui; }, act: ACT, Core: Core, sha256Hex: sha256Hex,
     render: render, normalize: normalize, fromSeed: fromSeed, pinDigest: pinDigest, Cloud: Cloud,
     showGate: showGate, hideGate: hideGate, showSplash: showSplash, hideSplash: hideSplash, emptyState: emptyState,
-    views: { summary: viewSummary, list: viewList, trend: viewTrend, fixed: viewFixed, settings: viewSettings, bars: svgBars,
+    views: { summary: viewSummary, list: viewList, trend: viewTrend, fixed: viewFixed, perf: viewPerf, settings: viewSettings, bars: svgBars,
       calendar: viewCalendar, txlist: viewTxList, weekBars: weekBars, calAmt: calAmt, haru: haruchiCard } };
 })();
