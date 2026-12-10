@@ -570,6 +570,10 @@ nav.bottom .ic svg{display:block}
 /* 세부 식비 줄을 눌러 펼친 거래 내역도 같은 들여쓰기 안에 */
 .donutcard .subrows.dsubrows{margin:2px 0 8px 16px}
 
+/* '지출 분류별' 카드 안 위쪽의 도넛 — 같은 카드에 합치고, 아래 목록과는 옅은 점선으로만 나눔 */
+.catcard .catdonut{display:flex;justify-content:center;padding:0 0 6px;margin:-2px 0 10px;border-bottom:1px dashed #EDE7DA}
+.catcard .catdonut .donutbox{width:100%;max-width:300px}
+
 /* 지출 분류별 표의 비중 배지 · 비중 막대 */
 .row .pc{font-size:10.5px;font-weight:800;color:var(--sage-ink);background:var(--mint);border-radius:999px;
   padding:1px 6px;flex:0 0 auto;line-height:1.5;font-variant-numeric:tabular-nums;white-space:nowrap}
