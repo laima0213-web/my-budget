@@ -306,7 +306,8 @@
     try { if (window.BroadcastChannel) { var ch = new BroadcastChannel(APP.BCAST); ch.postMessage({ t: 'patch' }); ch.close(); } } catch (e) {}
     if (Cloud.ready) Cloud.queuePush();
     if (opts.render !== false) render();
-  }  function saveLocal() {
+  }
+  function saveLocal() {
     try { localStorage.setItem(APP.LS, JSON.stringify(S)); } catch (e) { /* 저장 못 하는 환경 */ }
     try { if (window.BroadcastChannel) { var ch = new BroadcastChannel(APP.BCAST); ch.postMessage({ t: 'patch' }); ch.close(); } } catch (e) {}
   }
