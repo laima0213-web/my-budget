@@ -1194,24 +1194,50 @@
     var r = exp / max;
     return r > 0.75 ? 4 : r > 0.5 ? 3 : r > 0.25 ? 2 : 1;
   }
-  function calCell(c, cal, today) {
+  /* ---------- 무지출 도장 (2026-12-11) ----------
+     · 고정비를 빼고 직접 쓴 돈이 0원인 날에 치이카와 도장을 찍습니다.
+     · 그림은 개인 DB(ledgers/<uid>/cardImgs)의 사진만 씁니다 — 공개 저장소에는 그림이 없어요.
+     · 아직 그림을 못 받았으면 작은 핑크·민트 점으로 대신 보여 줍니다. */
+  var NS_IMG_KEYS = ['hdr', 'sum', 'ban', 'shinhan', 'kb', 'samsung', 'yangka', 'bc'];
+  function noSpendImgs() {
+    var out = [], imgs = S.cardImgs || {};
+    NS_IMG_KEYS.forEach(function (k) { if (imgs[k]) out.push(imgs[k]); });
+    Object.keys(imgs).forEach(function (k) { if (NS_IMG_KEYS.indexOf(k) < 0 && imgs[k]) out.push(imgs[k]); });
+    return out;
+  }
+  function noSpendStamp(c, nsd, imgs, size) {
+    var src = imgs.length ? imgs[(c.day - 1) % imgs.length] : '';
+    return '<span class="nospend-stamp ' + size + '" aria-hidden="true">' +
+      (src ? '<img src="' + esc(src) + '" alt="">' : '<i class="fb"></i>') + '</span>';
+  }
+  function calCell(c, cal, today, ns, imgs) {
     if (!c) return '<div class="calcell blank" aria-hidden="true"></div>';
     var lv = heatLevel(c.expense, cal.maxDay);
+    var nsd = ns && ns.map ? ns.map[c.date] : null;
     var cls = 'calcell' + (lv ? ' h' + lv : '') +
       (c.date === today ? ' today' : '') +
       (c.dow === 0 ? ' sun' : c.dow === 6 ? ' sat' : '') +
-      (ui.selDate === c.date ? ' sel' : '');
+      (ui.selDate === c.date ? ' sel' : '') +
+      (nsd ? ' ns' + ((nsd.onlyFixed || c.expense) ? ' sm' : ' big') : '');
     var amt = c.expense ? calAmt(c.expense) : '';
     var digits = amt.replace(/[^0-9]/g, '').length;
     var low = amt ? '<span class="dspend num' + (c.expense < 0 ? ' neg' : '') + (digits >= 7 ? ' long' : '') + '">' + amt + '</span>' : '';
+    /* 고정비만 나간 날은 날짜 숫자 옆에 작게, 완전히 빈 날은 가운데에 크게 */
+    var numRow = '<span class="calrow"><span class="dnum num">' + c.day + '</span>' +
+      (nsd && (nsd.onlyFixed || amt) ? noSpendStamp(c, nsd, imgs, 'sm') : '') + '</span>';
+    var big = (nsd && !(nsd.onlyFixed || amt)) ? noSpendStamp(c, nsd, imgs, 'big') : '';
     return '<button class="' + cls + '" data-act="calsel" data-v="' + c.date + '" aria-label="' + c.day + '일' +
       (c.expense > 0 ? ' 지출 ' + Core.money(c.expense) + '원' : c.expense < 0 ? ' 할인 ' + Core.money(-c.expense) + '원' : ' 지출 없음') +
-      (c.income ? ' 수입 ' + Core.money(c.income) + '원' : '') + '">' +
-      '<span class="dnum num">' + c.day + '</span>' + low + '</button>';
+      (c.income ? ' 수입 ' + Core.money(c.income) + '원' : '') + (nsd ? ' · 무지출' : '') + '">' +
+      numRow + low + big + '</button>';
   }
   function viewCalendar() {
     var ym = ui.ym, cal = Core.monthCalendar(S, ym), today = Core.todayStr();
+    var ns = Core.noSpend(S, ym, today), imgs = noSpendImgs();
     var out = [], DOW = ['월', '화', '수', '목', '금', '토', '일'];
+    var isCur = (String(today).slice(0, 7) === ym);
+    var isFuture = (String(today).slice(0, 7) < ym);
+    var nsTitle = isCur ? '무지출 ' + ns.count + '일 ✨' : '무지출 ' + ns.count + '일';
 
     /* ① 주별 지출 총액 그림 */
     out.push('<div class="card weekcard"><h2>' + ic('chart', 15) + ' 주별 지출 그림 <span class="sub">1주~' + cal.weeks.length + '주</span></h2>' +
@@ -1219,12 +1245,13 @@
       '<p class="hint" style="margin-top:4px">' + (cal.maxWeek ? '가장 많이 쓴 주는 <b>' + cal.maxWeekIdx + '주</b> (' + Core.money(cal.maxWeek) + '원) · 점선은 주 평균 ' + Core.money(cal.avgWeek) + '원' : '아직 지출이 없어요') + '</p></div>');
 
     /* ② 한 달 달력 표 (월~일 · 매 주 아래 주간 합계 띠) */
-    out.push('<div class="card calcard"><h2>' + ic('receipt', 15) + ' 한 달 달력 <span class="sub">' + esc(ym.slice(0, 4)) + '년 ' + cal.month + '월</span></h2>');
+    out.push('<div class="card calcard"><h2>' + ic('receipt', 15) + ' 한 달 달력 <span class="sub">' + esc(ym.slice(0, 4)) + '년 ' + cal.month + '월</span>' +
+      (isFuture ? '' : '<span class="nsbadge' + (ns.count ? '' : ' off') + '" title="고정비를 빼고 직접 쓴 돈이 0원인 날">' + nsTitle + '</span>') + '</h2>');
     out.push('<div class="caldow">' + DOW.map(function (d, i) {
       return '<span class="' + (i === 5 ? 'sat' : i === 6 ? 'sun' : '') + '">' + d + '</span>';
     }).join('') + '</div>');
     cal.weeks.forEach(function (w) {
-      out.push('<div class="calweek">' + w.days.map(function (c) { return calCell(c, cal, today); }).join('') + '</div>');
+      out.push('<div class="calweek">' + w.days.map(function (c) { return calCell(c, cal, today, ns, imgs); }).join('') + '</div>');
       if (w.startDay === null) return;
       var pct = cal.maxWeek ? Math.max(3, w.expense / (cal.maxWeek * 1.02) * 100) : 0;
       out.push('<button class="calwk' + (ui.selWeek === w.idx ? ' sel' : '') + (w.expense >= cal.maxWeek && w.expense ? ' top' : '') + '" data-act="calweek" data-v="' + w.idx + '" aria-label="' + w.label + ' 합계 ' + Core.money(w.expense) + '원">' +
@@ -1233,7 +1260,8 @@
         '<span class="amt num">' + (w.expense ? Core.money(w.expense) + '<small>원</small>' : '<span class="muted">—</span>') + '</span></button>');
     });
     out.push('<div class="caltot"><span>이 달 합계</span><span class="num">' + Core.money(cal.totalExpense) + '원</span></div>' +
-      '<p class="hint">하루 평균 ' + Core.money(cal.avgDay) + '원 · ' + cal.count + '건 · 색이 진할수록 그날 지출이 많아요</p></div>');
+      '<p class="hint">하루 평균 ' + Core.money(cal.avgDay) + '원 · ' + cal.count + '건 · 색이 진할수록 그날 지출이 많아요' +
+      (ns.count ? ' · 도장은 고정비 빼고 직접 쓴 돈이 0원인 날' : '') + '</p></div>');
 
     /* ③ 고른 날짜·주 상세 */
     if (ui.selDate) out.push(calDayCard(ui.selDate));

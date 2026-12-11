@@ -462,6 +462,37 @@ var Core = (function () {
     };
   }
 
+  /* ---------- 무지출 날 (2026-12-11 은혜님 기준) ----------
+     · '고정비를 빼고 직접 쓴 돈'(변동 지출 = 지출·할부·카드할인 합계)이 0원 이하인 날을 무지출로 봅니다.
+     · 고정비 거래 = fixedId 가 붙은 거래, 또는 이번 달 고정비 반영(fixedPlan 의 dupTx)으로 잡힌 거래.
+     · 오늘 이후 날짜는 세지 않습니다. (오늘은 아직 안 끝났지만 지금까지 0원이면 무지출로 셉니다)
+     반환 { count, fixedOnly, dates, map: {date: {fixed, variable, onlyFixed}} } */
+  function noSpend(S, ym, today) {
+    var plan = fixedPlan(S, ym), isFixed = {}, fixedTx = [], i;
+    for (i = 0; i < plan.length; i++) {
+      var p = plan[i];
+      if (p && p.dupTx) { fixedTx.push(p.dupTx); if (p.dupTx.id) isFixed[p.dupTx.id] = 1; }
+    }
+    var cal = monthCalendar(S, ym), map = {}, dates = [], fixedOnly = 0;
+    for (i = 0; i < cal.cells.length; i++) {
+      var c = cal.cells[i];
+      if (!c) continue;
+      if (today && String(c.date) > String(today)) continue;
+      var fixed = 0, variable = 0, txs = c.tx || [];
+      for (var j = 0; j < txs.length; j++) {
+        var t = txs[j];
+        if (!(OUTGOING[t.kind] || t.kind === '카드할인')) continue;
+        var a = num(t.amount);
+        if (t.fixedId || isFixed[t.id] || fixedTx.indexOf(t) >= 0) fixed += a; else variable += a;
+      }
+      if (variable > 0) continue;
+      map[c.date] = { fixed: fixed, variable: variable, onlyFixed: fixed > 0 };
+      dates.push(c.date);
+      if (fixed > 0) fixedOnly++;
+    }
+    return { count: dates.length, fixedOnly: fixedOnly, dates: dates, map: map };
+  }
+
   /* ---------- 오늘 남은 돈 (하루치) ----------
      이번 달 예산에서 지금까지 쓴 돈을 빼고, 남은 날짜로 나눠 '오늘 하루 쓸 수 있는 돈'을 냅니다.
        · 오늘 하루치   = (예산 − 어제까지 쓴 돈) ÷ 남은 날짜(오늘 포함)
@@ -528,7 +559,7 @@ var Core = (function () {
     yearTable: yearTable, yearCatTotals: yearCatTotals, yearsInData: yearsInData,
     assetMonths: assetMonths, assetRow: assetRow, assetSeries: assetSeries, latestNetWorth: latestNetWorth,
     issues: issues, fixedPlan: fixedPlan, fixedAmountForYm: fixedAmountForYm, amortK: amortK,
-    monthRows: monthRows, monthCalendar: monthCalendar,
+    monthRows: monthRows, monthCalendar: monthCalendar, noSpend: noSpend,
     haruchi: haruchi
   };
 })();
