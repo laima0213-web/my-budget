@@ -620,6 +620,7 @@
        (클라우드에서 같은 내용이 한 번 더 내려와 다시 그려질 때도 맨 위로 튀지 않게) */
     if (holdY !== null && ui.tab === 'fixed') { window.scrollTo(0, holdY); scrollNextFrame(holdY); }
     else window.scrollTo(0, 0);
+    avTell();   /* 비서실 안이면 '뒤로 갈 곳이 있는지'를 알려 둡니다 */
   }
 
   /* 다시 그린 직후 스크롤을 그 자리에 붙잡아 둡니다 — render()가 맨 위로 올린 뒤 바로 되돌리고,
@@ -1948,11 +1949,13 @@
       '<button class="x" data-close="1" aria-label="닫기">✕</button></div><div class="sheetbody">' + bodyHTML + '</div></div>';
     $('#sheetroot').appendChild(wrap);
     sheetStack.push(wrap);
+    avTell();   /* 시트가 열렸으니 비서실 안에서도 뒤로가기로 닫을 수 있게 */
     requestAnimationFrame(function () { wrap.classList.add('on'); });
     wrap.close = function () {
       wrap.classList.remove('on');
       setTimeout(function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 200);
       sheetStack = sheetStack.filter(function (w) { return w !== wrap; });
+      avTell();
     };
     wrap.addEventListener('click', function (e) {
       if (e.target === wrap || e.target.getAttribute('data-close')) wrap.close();
@@ -2478,6 +2481,41 @@
     ui.perfSel = (tab === 'perf') ? (perf || 'all') : 'all';
     if (tab === 'trend') ui.year = parseInt(ui.ym.slice(0, 4), 10);
     render();
+  }
+
+  /* ============================================================
+     8-c. 비서실(인앱 뷰어 iframe) 안에서의 뒤로가기
+     · 비서실 안에서는 위의 기기 히스토리를 쓸 수 없어서(바깥 앱 것과 섞임),
+       비서실이 대신 히스토리 칸을 쌓고 뒤로가기를 우리에게 넘겨 줍니다.
+     · 지금 뒤로 갈 곳이 있는지(시트·카드 상세·다른 탭)를 비서실에 알리고,
+       { type:'av_back' } 을 받으면 그 한 단계를 되돌립니다.
+     ============================================================ */
+  function canGoBackInIframe() {
+    if (sheetStack && sheetStack.length) return true;
+    if (ui.tab === 'perf' && ui.perfSel && ui.perfSel !== 'all') return true;
+    return ui.tab !== 'summary';
+  }
+  function avTell() {
+    if (HIST_ON) return;
+    try { window.parent.postMessage({ type: 'av_sub', active: canGoBackInIframe() }, '*'); } catch (e) {}
+  }
+  function avBack() {
+    if (!canGoBackInIframe()) { avTell(); return; }
+    if (sheetStack && sheetStack.length) {
+      var top = sheetStack[sheetStack.length - 1];
+      if (top && top.close) top.close();   /* 닫히면서 avTell 이 다시 나갑니다 */
+      return;
+    }
+    if (ui.tab === 'perf' && ui.perfSel && ui.perfSel !== 'all') { ui.perfSel = 'all'; render(); return; }
+    if (ui.tab !== 'summary') { ui.tab = 'summary'; render(); return; }
+    avTell();
+  }
+  if (!HIST_ON) {
+    window.addEventListener('message', function (e) {
+      if (e.source && window.parent && e.source !== window.parent) return;
+      var d = e && e.data;
+      if (d && d.type === 'av_back') avBack();
+    });
   }
 
   /* ============================================================
