@@ -1237,6 +1237,7 @@
     var out = [], DOW = ['월', '화', '수', '목', '금', '토', '일'];
     var isCur = (String(today).slice(0, 7) === ym);
     var isFuture = (String(today).slice(0, 7) < ym);
+    var showNs = !isFuture && cal.count > 0;
     var nsTitle = isCur ? '무지출 ' + ns.count + '일 ✨' : '무지출 ' + ns.count + '일';
 
     /* ① 주별 지출 총액 그림 */
@@ -1246,7 +1247,7 @@
 
     /* ② 한 달 달력 표 (월~일 · 매 주 아래 주간 합계 띠) */
     out.push('<div class="card calcard"><h2>' + ic('receipt', 15) + ' 한 달 달력 <span class="sub">' + esc(ym.slice(0, 4)) + '년 ' + cal.month + '월</span>' +
-      (isFuture ? '' : '<span class="nsbadge' + (ns.count ? '' : ' off') + '" title="고정비를 빼고 직접 쓴 돈이 0원인 날">' + nsTitle + '</span>') + '</h2>');
+      (showNs ? '<span class="nsbadge' + (ns.count ? '' : ' off') + '" title="고정비를 빼고 직접 쓴 돈이 0원인 날">' + nsTitle + '</span>' : '') + '</h2>');
     out.push('<div class="caldow">' + DOW.map(function (d, i) {
       return '<span class="' + (i === 5 ? 'sat' : i === 6 ? 'sun' : '') + '">' + d + '</span>';
     }).join('') + '</div>');

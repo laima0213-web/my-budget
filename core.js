@@ -474,6 +474,8 @@ var Core = (function () {
       if (p && p.dupTx) { fixedTx.push(p.dupTx); if (p.dupTx.id) isFixed[p.dupTx.id] = 1; }
     }
     var cal = monthCalendar(S, ym), map = {}, dates = [], fixedOnly = 0;
+    /* 기록이 하나도 없는 달(가계부를 쓰기 전 달)은 무지출로 세지 않습니다 */
+    if (!cal.count) return { count: 0, fixedOnly: 0, dates: [], map: {} };
     for (i = 0; i < cal.cells.length; i++) {
       var c = cal.cells[i];
       if (!c) continue;
