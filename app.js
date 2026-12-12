@@ -1603,8 +1603,22 @@
   }
 
   /* ---------- 고정비 ---------- */
+  /* 고정비 목록은 결제일(day)이 빠른 순서로 보여 줍니다.
+     · day 가 1~31 숫자면 그 숫자, 비었거나 숫자가 없으면 맨 아래(999)
+     · 같은 날짜끼리는 S.fixed 배열 순서를 그대로 지킵니다(안정 정렬 — 동점이면 원래 자리)
+     · 저장된 S.fixed 는 건드리지 않고, 화면에 그릴 plan 만 정렬합니다 */
+  function fixedDayKey(f) {
+    var m = String((f && f.day != null) ? f.day : '').match(/\d+/);
+    var d = m ? parseInt(m[0], 10) : 0;
+    return (d >= 1 && d <= 31) ? d : 999;
+  }
+  function sortFixedPlan(plan) {
+    return plan.map(function (p, i) { return { p: p, i: i, d: fixedDayKey(p.f) }; })
+      .sort(function (a, b) { return (a.d - b.d) || (a.i - b.i); })
+      .map(function (x) { return x.p; });
+  }
   function viewFixed() {
-    var plan = Core.fixedPlan(S, ui.ym), out = [];
+    var plan = sortFixedPlan(Core.fixedPlan(S, ui.ym)), out = [];
     var sumF = 0, exN = 0, dupN = 0, addN = 0, zeroN = 0, zeroNo = 0, offN = 0;
     plan.forEach(function (p) {
       if (p.ex) { exN++; return; }
@@ -1626,9 +1640,13 @@
     if (!plan.length) out.push('<div class="empty">아직 고정비가 없어요.<br>월세·통신비·구독처럼 매달 나가는 돈을 적어 두세요</div>');
     plan.forEach(function (p, pi) {
       var f = p.f, badge, acts = '';
-      /* 순서 바꾸기 — 목록 맨 위는 ↑, 맨 아래는 ↓ 를 흐리게 */
-      var mvBtns = '<button class="fbtn mv" data-act="fixedup" data-v="' + esc(f.id) + '"' + (pi === 0 ? ' disabled' : '') + ' aria-label="순서 위로 옮기기" title="위로">↑</button>' +
-        '<button class="fbtn mv" data-act="fixeddown" data-v="' + esc(f.id) + '"' + (pi === plan.length - 1 ? ' disabled' : '') + ' aria-label="순서 아래로 옮기기" title="아래로">↓</button>';
+      /* 순서 바꾸기는 같은 날짜(또는 같은 '날짜 없음') 묶음 안에서만 움직이므로,
+         묶음의 맨 위는 ↑, 맨 아래는 ↓ 를 흐리게 하고 날짜 경계에서도 흐리게 합니다 */
+      var dk = fixedDayKey(f);
+      var upOff = pi === 0 || fixedDayKey(plan[pi - 1].f) !== dk;
+      var downOff = pi === plan.length - 1 || fixedDayKey(plan[pi + 1].f) !== dk;
+      var mvBtns = '<button class="fbtn mv" data-act="fixedup" data-v="' + esc(f.id) + '"' + (upOff ? ' disabled' : '') + ' aria-label="순서 위로 옮기기" title="위로">↑</button>' +
+        '<button class="fbtn mv" data-act="fixeddown" data-v="' + esc(f.id) + '"' + (downOff ? ' disabled' : '') + ' aria-label="순서 아래로 옮기기" title="아래로">↓</button>';
       if (p.ex) {
         badge = '<span class="badge ex">예시</span>';
       } else if (p.beforeStart) {
@@ -1664,14 +1682,19 @@
     return out.join('');
   }
 
-  /* 고정비 순서 바꾸기 — 목록은 S.fixed 배열 순서 그대로 나오므로, 배열에서 바로 위/아래 항목과 자리를 맞바꿉니다.
+  /* 고정비 순서 바꾸기 — 목록은 날짜(day)순으로 정렬해 보여 주므로, 화면에 보이는 순서에서
+     같은 날짜 묶음 안의 바로 위/아래 항목과 S.fixed 배열 자리를 맞바꿉니다. (날짜가 다르면 움직이지 않음)
      save() 로 저장하면 클라우드에도 이 순서가 그대로 남아요.
      save() 안의 render() 는 보통 화면을 맨 위로 올리기 때문에, 누르기 직전의 스크롤 위치를 기억했다가
      다시 그린 직후 그 자리로 되돌립니다. 옮긴 줄이 화면 밖으로 밀려났을 때만 그 줄이 보이는 만큼 살짝 따라갑니다. */
   function moveFixed(id, dir) {
-    var i = S.fixed.findIndex(function (x) { return x.id === id; });
-    var j = i + dir;
-    if (i < 0 || j < 0 || j >= S.fixed.length) return;
+    var plan = sortFixedPlan(Core.fixedPlan(S, ui.ym)), pi = -1;
+    for (var k = 0; k < plan.length; k++) { if (plan[k].f.id === id) { pi = k; break; } }
+    if (pi < 0) return;
+    var here = plan[pi], other = plan[pi + dir];
+    if (!other || fixedDayKey(other.f) !== fixedDayKey(here.f)) return;   /* 날짜 경계는 넘지 않음 */
+    var i = S.fixed.indexOf(here.f), j = S.fixed.indexOf(other.f);
+    if (i < 0 || j < 0 || i === j) return;
     var y = window.pageYOffset || window.scrollY || 0;
     /* 버튼에 남은 포커스 때문에 화면이 따라 움직이지 않게 포커스를 먼저 뗍니다 */
     try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
