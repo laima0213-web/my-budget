@@ -1,8 +1,8 @@
 /* 오프라인에서도 앱 틀이 뜨도록 최소한만 캐시합니다 (개인 데이터는 캐시하지 않음)
    · 평소에는 네트워크에서 먼저 받아 늘 최신 화면을 보여 주고,
      인터넷이 없을 때만 캐시로 열어 줍니다. (버전을 올리지 않아도 수정이 바로 반영) */
-var CACHE = 'my-budget-v30';
-var ASSETS = ['./', './index.html', './styles.css?v=30', './core.js?v=30', './app.js?v=30', './cardart.js?v=1', './manifest.json', './icon-192.png', './icon-512.png', './fonts/KyoboHandwriting2019.woff', './font-pref.js?v=1'];
+var CACHE = 'my-budget-v31';
+var ASSETS = ['./', './index.html', './styles.css?v=31', './core.js?v=31', './app.js?v=31', './cardart.js?v=1', './manifest.json', './icon-192.png', './icon-512.png', './fonts/KyoboHandwriting2019.woff', './font-pref.js?v=1'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
 });
