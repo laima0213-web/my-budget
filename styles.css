@@ -594,6 +594,42 @@ nav.bottom .ic svg{display:block}
 .row .pc.zero{background:#F1EDE4;color:#8A8677}
 .bar.share>i{background:linear-gradient(90deg,#CBE2D2,#8FB59B)}
 
+/* '식비 전체' 묶음 줄 — 식비 3가지를 한 줄로 모아 보여 주고, 누르면 세부 식비가 아래로 펼쳐짐 */
+.row.rowtap.foodgrp{background:#FDF3EF;border:1px solid #F1DCD3;border-radius:12px;padding:8px 10px;margin:2px 0 4px;
+  box-shadow:0 1px 2px rgba(150,96,74,.05)}
+.row.rowtap.foodgrp:hover{background:#FCECE5}
+.row.rowtap.foodgrp:active{background:#F9E5DC}
+.row.foodgrp.open{border-color:#EBCFC3}
+.row.foodgrp .l1{align-items:center}
+.row.foodgrp .dot{width:9px;height:9px;border-radius:99px;flex:0 0 auto;background:#CE7B67}
+.row.foodgrp .nm{font-weight:800;letter-spacing:-.2px;color:#5C463C}
+.row.foodgrp .dgrp{flex:0 0 auto;font-size:9.5px;font-weight:800;letter-spacing:-.2px;line-height:1.4;
+  color:#8C8272;background:#F1EBE1;border-radius:999px;padding:1px 6px;white-space:nowrap}
+.row.foodgrp .pc{background:#F6E3DB;color:#A65B48}
+.row.foodgrp .pc.zero{background:#F1EBE1;color:#8C8272}
+.row.foodgrp .amt{color:#8A4F3E}
+.row.foodgrp .chev{color:#B06A58}
+.row.foodgrp .bar{background:#F5E2DA}
+.row.foodgrp .bar.share>i{background:linear-gradient(90deg,#E7B7A6,#CE7B67)}
+
+/* 펼쳐진 세부 식비 줄 — 한 단 들여쓰고 연한 바탕, 앞에 └ 표시 (오른쪽 끝은 묶음 줄과 같은 선) */
+.row.rowtap.foodsub{width:auto;align-self:stretch;background:#FAF7F0;border:1px solid #EFE8DB;border-radius:11px;
+  padding:7px 10px;margin:3px 0 3px 16px}
+.row.rowtap.foodsub:hover{background:#F6F1E6}
+.row.rowtap.foodsub:active{background:#F2ECDF}
+.row.foodsub .l1{align-items:baseline}
+.row.foodsub .nm{font-size:12.5px;font-weight:700;color:#A26352}
+.row.foodsub .dbr{color:#C6927F;font-weight:800;margin-right:5px;letter-spacing:-.5px}
+.row.foodsub .pc{font-size:10px;background:#F4E7DF;color:#A65B48}
+.row.foodsub .pc.zero{background:#F1EBE1;color:#8C8272}
+.row.foodsub .amt{font-size:12.5px;color:#8A5A4C}
+.row.foodsub .chev{color:#B8AC98}
+.row.foodsub .l2{padding-left:14px}
+.row.foodsub .bar{height:5px;background:#F1EADD}
+.row.foodsub .bar.share>i{background:#D9A493}
+/* 세부 식비 줄을 눌러 펼친 거래 내역도 같은 들여쓰기 안에 */
+.rows .subrows.foodsubrows{margin:2px 0 8px 16px}
+
 @media (min-width:470px){
   /* 넓은 화면에서도 띠 안 이름이 작아지지 않게 도넛은 제 크기(300)를 지키고 목록은 아래에 */
   .donutbox{max-width:300px}
