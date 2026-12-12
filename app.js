@@ -684,6 +684,7 @@
      글자는 놓기 전에 자리를 계산해(상자끼리 비교) 서로 겹치지 않게 하고,
      띠가 아주 얇아 글자가 들어갈 수 없는 조각은 도넛에 이름을 적지 않고 아래 목록에서 보여 줍니다. */
   var DONUT_FOOD = '#CE7B67';                 /* 식비 3가지 공통 색 */
+  var FOOD_GROUP_KEY = '__food__';            /* '지출 분류별' 목록의 '식비 전체' 묶음 줄 (펼침 상태 키) */
   var DONUT_COLORS = ['#7FA98A', '#D6A94C', '#7E9FC0', '#C98F9E', '#9DAF6B', '#A99BC4',
     '#B58F6E', '#6FA3A0', '#D79C5E', '#8894B8', '#7DB198', '#A98BA8',
     '#86AEC1', '#A5AB70', '#6E8F7C', '#7C6E8F'];
@@ -889,36 +890,101 @@
     var donut = donutFigure(allCats);
     var catTotal = donut.total;
     var catMax = 0;
-    allCats.forEach(function (r) { if (Core.num(r.now) > catMax) catMax = Core.num(r.now); });
 
     var cats = allCats.filter(function (r) { return ui.catAll || r.now || r.prev || r.budget; });
-    var catRows = cats.slice(0, ui.catAll ? 99 : 8);
+
+    /* 🍽️ 식비 묶기 — '식비(배달외식)'·'식비(간식)'·'식비(식재료)' 처럼 이름이 '식비'로 시작하는 분류가
+       2개 이상이면 목록에서 '식비 전체' 한 줄로 묶어 금액·비중·전월·막대를 보여 주고,
+       그 줄을 누르면 세부 식비가 └ 하위 줄로 펼쳐집니다(세부 줄을 누르면 그 분류 내역까지).
+       · 설정에 없는 이름(unknown)은 '정리'로 이어져야 해서 묶지 않고 그대로 한 줄로 둡니다.
+       · 도넛 그림은 위에서처럼 식비 3조각 그대로예요. */
+    var isFood = function (r) { return r.name.indexOf('식비') === 0 && !r.unknown; };
+    var foodCats = cats.filter(isFood);
+    var foodGrouped = foodCats.length >= 2;
+    var topRows = cats.filter(function (r) { return !(foodGrouped && isFood(r)); });
+    if (foodGrouped) {
+      var grp = { group: true, name: FOOD_GROUP_KEY, label: '식비 전체', subs: foodCats.slice(), now: 0, prev: 0, budget: 0 };
+      foodCats.forEach(function (r) {
+        grp.now += Core.num(r.now); grp.prev += Core.num(r.prev); grp.budget += Core.num(r.budget);
+      });
+      grp.diff = grp.now - grp.prev;
+      grp.useRate = grp.budget ? grp.now / grp.budget : null;
+      grp.subs.sort(function (a, b) { return b.now - a.now || b.prev - a.prev; });
+      topRows.push(grp);
+    }
+    /* 금액 큰 순서 — 묶음 줄은 세부 식비 합계로 줄을 세웁니다 */
+    topRows.sort(function (a, b) { return b.now - a.now || b.prev - a.prev; });
+
+    /* 막대는 목록에 실제로 보이는 줄(묶은 '식비 전체' 포함) 중 가장 큰 금액을 100%로 */
+    catMax = 0;
+    topRows.forEach(function (r) { if (Core.num(r.now) > catMax) catMax = Core.num(r.now); });
+
+    var catRows = topRows.slice(0, ui.catAll ? 99 : 8);
     out.push('<div class="card catcard"><h2>' + ic('food', 15) + ' 지출 분류별 <span class="sub">이번 달 · 전월 · 예산</span></h2>' +
       donut.html + '<div class="rows">');
     if (!catRows.length) out.push('<div class="empty">이 달 지출이 아직 없어요</div>');
-    catRows.forEach(function (r) {
-      var meta = r.prev ? '전월 ' + Core.money(r.prev) + ' (' + Core.signed(r.diff) + ')' : '전월 —';
-      if (r.useRate !== null) meta = '예산 ' + Core.money(r.budget) + ' 중 ' + Core.pct(r.useRate, 0);
+
+    /* 한 줄의 아래쪽 — 막대 + 전월/예산 설명 */
+    function catBar(r) {
       /* 전체 지출 대비 비중 — 예산이 없어도 이 줄이 몇 % 인지 바로 읽히게 */
-      var share = catTotal ? r.now / catTotal : 0;
       var shareW = r.now && catMax ? Math.max(3, r.now / catMax * 100) : 0;
-      var bar = r.useRate !== null
+      return r.useRate !== null
         ? '<span class="bar"><i class="' + (r.useRate > 1 ? 'over' : '') + '" style="width:' + Math.min(100, Math.max(2, r.useRate * 100)) + '%"></i></span>'
         : (shareW ? '<span class="bar share"><i style="width:' + shareW.toFixed(1) + '%"></i></span>' : '');
+    }
+    function catMeta(r) {
+      var meta = r.prev ? '전월 ' + Core.money(r.prev) + ' (' + Core.signed(r.diff) + ')' : '전월 —';
+      if (r.useRate !== null) meta = '예산 ' + Core.money(r.budget) + ' 중 ' + Core.pct(r.useRate, 0);
+      return meta;
+    }
+    function catShare(r) { return shareLabel(catTotal ? r.now / catTotal : 0); }
+
+    catRows.forEach(function (r) {
+      if (r.group) {
+        /* '식비 전체' — 누르면 세부 식비가 바로 아래로 펼쳐짐 */
+        var gopen = !!ui.openCats[r.name];
+        out.push('<button class="row rowtap foodgrp' + (gopen ? ' open' : '') + '" data-act="sum-food" data-cat="' + r.name + '"' +
+          ' aria-expanded="' + (gopen ? 'true' : 'false') + '">' +
+          '<span class="l1"><i class="dot" style="background:' + DONUT_FOOD + '"></i>' +
+          '<span class="nm">' + r.label + '</span>' +
+          '<span class="dgrp">' + r.subs.length + '개 묶음</span>' +
+          '<span class="pc num' + (r.now ? '' : ' zero') + '">' + catShare(r) + '</span>' +
+          '<span class="amt num">' + Core.money(r.now) + '</span>' +
+          '<span class="chev" aria-hidden="true">' + (gopen ? '▾' : '▸') + '</span></span>' +
+          '<span class="l2">' + catBar(r) +
+          '<span class="meta">' + esc(catMeta(r)) + '</span></span></button>');
+        if (gopen) {
+          r.subs.forEach(function (sub) {
+            var sopen = !!ui.openCats[sub.name];
+            out.push('<button class="row rowtap foodsub' + (sopen ? ' open' : '') + '" data-act="sum-cat" data-cat="' + esc(sub.name) + '"' +
+              ' aria-expanded="' + (sopen ? 'true' : 'false') + '">' +
+              '<span class="l1">' +
+              '<span class="nm"><span class="dbr" aria-hidden="true">└</span>' + esc(sub.name) + '</span>' +
+              '<span class="pc num' + (sub.now ? '' : ' zero') + '">' + catShare(sub) + '</span>' +
+              '<span class="amt num">' + Core.money(sub.now) + '</span>' +
+              '<span class="chev" aria-hidden="true">' + (sopen ? '▾' : '▸') + '</span></span>' +
+              '<span class="l2">' + catBar(sub) +
+              '<span class="meta">' + esc(catMeta(sub)) + '</span></span></button>');
+            /* 세부 식비 줄을 누르면 그 분류의 이 달 거래 내역이 그 줄 아래에 */
+            if (sopen) out.push(detailRows(Core.catTx(S, ym, sub.name), 'cat', 'foodsubrows'));
+          });
+        }
+        return;
+      }
       var open = !!ui.openCats[r.name];
       /* 설정에 없는 분류는 펼치는 대신 '정리' 화면으로 — 옮기기(합치기)·숨기기·지우기를 거기서 고릅니다 */
       out.push('<button class="row rowtap' + (open && !r.unknown ? ' open' : '') + '" data-act="' + (r.unknown ? 'catclean' : 'sum-cat') + '" data-cat="' + esc(r.name) + '"' +
         (r.unknown ? ' aria-label="' + esc(r.name) + ' 설정에 없는 분류 정리"' : ' aria-expanded="' + (open ? 'true' : 'false') + '"') + '>' +
         '<span class="l1">' +
         '<span class="nm">' + esc(r.name) + (r.unknown ? ' <span class="badge warn">설정에 없음</span>' : '') + '</span>' +
-        '<span class="pc num' + (r.now ? '' : ' zero') + '">' + shareLabel(share) + '</span>' +
+        '<span class="pc num' + (r.now ? '' : ' zero') + '">' + catShare(r) + '</span>' +
         '<span class="amt num">' + Core.money(r.now) + '</span>' +
         '<span class="chev' + (r.unknown ? ' clean' : '') + '" aria-hidden="true">' + (r.unknown ? '정리' : (open ? '▾' : '▸')) + '</span></span>' +
-        '<span class="l2">' + bar +
-        '<span class="meta">' + esc(meta) + '</span></span></button>');
+        '<span class="l2">' + catBar(r) +
+        '<span class="meta">' + esc(catMeta(r)) + '</span></span></button>');
       if (open && !r.unknown) out.push(detailRows(Core.catTx(S, ym, r.name), 'cat'));
     });
-    if (cats.length > 8) out.push('<button class="btn ghost sm" data-act="catall" style="margin-top:8px">' + (ui.catAll ? '접기' : '분류 ' + cats.length + '개 모두 보기') + '</button>');
+    if (topRows.length > 8) out.push('<button class="btn ghost sm" data-act="catall" style="margin-top:8px">' + (ui.catAll ? '접기' : '분류 ' + topRows.length + '개 모두 보기') + '</button>');
     if (hiddenCatNames().length) out.push('<button class="chip mini" data-act="cathidden" style="margin-top:8px">숨긴 분류 ' + hiddenCatNames().length + '개 · 다시 보기</button>');
     out.push('<div class="totrow"><span>지출 합계</span><span class="muted tiny">카드할인 ' + Core.signed(st.discount) + '</span><span class="amt num">' + Core.money(st.real) + '</span></div>');
     out.push('</div>');
@@ -2618,6 +2684,8 @@
     caladd: function (v) { openTxSheet(null, v); },
     catall: function () { ui.catAll = !ui.catAll; render(); },
     'sum-cat': function (v, el) { toggleSumRow('openCats', el.getAttribute('data-cat'), 'sum-cat', 'data-cat'); },
+    /* '지출 분류별' 목록의 '식비 전체' — 세부 식비를 펼치고 접기 (누른 줄이 화면 밖으로 밀리지 않게) */
+    'sum-food': function (v, el) { toggleSumRow('openCats', el.getAttribute('data-cat'), 'sum-food', 'data-cat'); },
     /* 설정에 없는 분류 정리 */
     catclean: function (v, el) { openCatCleanSheet(el.getAttribute('data-cat')); },
     catcleanback: function (v, el) { drawCatClean(el.closest('.sheetwrap'), el.getAttribute('data-cat')); },
