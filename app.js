@@ -916,9 +916,6 @@
         : '추이 > 자산에 잔액을 적으면 보여요'));
     out.push('</div>');
 
-    /* 🎯 핵심 루틴 한도 체크 — 순자산 카드 바로 아래 · 한달 달력 카드 바로 위 (은혜님이 고른 자리) */
-    out.push(routineLimitCard(ym));
-
     /* 📅 한달 달력 · 주별 지출 그림 바로가기 (문을 한 번에 찾게) */
     var calSum = Core.monthCalendar(S, ym);
     out.push('<div class="card calcue">' +
@@ -962,22 +959,33 @@
     topRows.forEach(function (r) { if (Core.num(r.now) > catMax) catMax = Core.num(r.now); });
 
     var catRows = topRows.slice(0, ui.catAll ? 99 : 8);
-    out.push('<div class="card catcard"><h2>' + ic('food', 15) + ' 지출 분류별 <span class="sub">이번 달 · 전월 · 예산</span></h2>' +
+    out.push('<div class="card catcard"><h2>' + ic('food', 15) + ' 지출 분류별 <span class="sub">이번 달 · 예산 사용률</span></h2>' +
       donut.html + '<div class="rows">');
     if (!catRows.length) out.push('<div class="empty">이 달 지출이 아직 없어요</div>');
 
-    /* 한 줄의 아래쪽 — 막대 + 전월/예산 설명 */
+    /* 한 줄의 아래쪽 — 예산 게이지 · 사용률 % · 안전/주의/초과 배지 + 예산(또는 전월) 설명
+       · 예산이 있는 분류는 '이번 달 얼마 썼는지 / 예산'을 게이지로, 80% 미만 안전(세이지)·
+         80~100% 주의(골드)·100% 이상 초과(로즈) 색과 배지로 바로 읽히게 합니다(핵심 루틴 한도 체크와 같은 기준).
+       · 예산이 없는 분류(설정에 없음 등)는 예전처럼 전체 지출 대비 비중 막대 + 전월 금액. */
     function catBar(r) {
+      if (r.useRate !== null) {
+        var bst = limitState(r.useRate);
+        return '<span class="bar"><i class="' + bst + '" style="width:' + Math.min(100, Math.max(2, r.useRate * 100)).toFixed(1) + '%"></i></span>';
+      }
       /* 전체 지출 대비 비중 — 예산이 없어도 이 줄이 몇 % 인지 바로 읽히게 */
       var shareW = r.now && catMax ? Math.max(3, r.now / catMax * 100) : 0;
-      return r.useRate !== null
-        ? '<span class="bar"><i class="' + (r.useRate > 1 ? 'over' : '') + '" style="width:' + Math.min(100, Math.max(2, r.useRate * 100)) + '%"></i></span>'
-        : (shareW ? '<span class="bar share"><i style="width:' + shareW.toFixed(1) + '%"></i></span>' : '');
+      return shareW ? '<span class="bar share"><i style="width:' + shareW.toFixed(1) + '%"></i></span>' : '';
+    }
+    /* 게이지 오른쪽 — 사용률 % 와 상태 배지 (예산이 있을 때만) */
+    function catRateBg(r) {
+      if (r.useRate === null) return '';
+      var st = limitState(r.useRate);
+      return '<span class="urate num ' + st + '">' + Core.pct(r.useRate, 0) + '</span>' +
+        '<span class="st ' + st + '">' + RLIM_LB[st] + '</span>';
     }
     function catMeta(r) {
-      var meta = r.prev ? '전월 ' + Core.money(r.prev) + ' (' + Core.signed(r.diff) + ')' : '전월 —';
-      if (r.useRate !== null) meta = '예산 ' + Core.money(r.budget) + ' 중 ' + Core.pct(r.useRate, 0);
-      return meta;
+      if (r.useRate !== null) return '예산 ' + Core.money(r.budget);
+      return r.prev ? '전월 ' + Core.money(r.prev) + ' (' + Core.signed(r.diff) + ')' : '전월 —';
     }
     function catShare(r) { return shareLabel(catTotal ? r.now / catTotal : 0); }
 
@@ -993,7 +1001,7 @@
           '<span class="pc num' + (r.now ? '' : ' zero') + '">' + catShare(r) + '</span>' +
           '<span class="amt num">' + Core.money(r.now) + '</span>' +
           '<span class="chev" aria-hidden="true">' + (gopen ? '▾' : '▸') + '</span></span>' +
-          '<span class="l2">' + catBar(r) +
+          '<span class="l2">' + catBar(r) + catRateBg(r) +
           '<span class="meta">' + esc(catMeta(r)) + '</span></span></button>');
         if (gopen) {
           r.subs.forEach(function (sub) {
@@ -1005,7 +1013,7 @@
               '<span class="pc num' + (sub.now ? '' : ' zero') + '">' + catShare(sub) + '</span>' +
               '<span class="amt num">' + Core.money(sub.now) + '</span>' +
               '<span class="chev" aria-hidden="true">' + (sopen ? '▾' : '▸') + '</span></span>' +
-              '<span class="l2">' + catBar(sub) +
+              '<span class="l2">' + catBar(sub) + catRateBg(sub) +
               '<span class="meta">' + esc(catMeta(sub)) + '</span></span></button>');
             /* 세부 식비 줄을 누르면 그 분류의 이 달 거래 내역이 그 줄 아래에 */
             if (sopen) out.push(detailRows(Core.catTx(S, ym, sub.name), 'cat', 'foodsubrows'));
@@ -1022,7 +1030,7 @@
         '<span class="pc num' + (r.now ? '' : ' zero') + '">' + catShare(r) + '</span>' +
         '<span class="amt num">' + Core.money(r.now) + '</span>' +
         '<span class="chev' + (r.unknown ? ' clean' : '') + '" aria-hidden="true">' + (r.unknown ? '정리' : (open ? '▾' : '▸')) + '</span></span>' +
-        '<span class="l2">' + catBar(r) +
+        '<span class="l2">' + catBar(r) + catRateBg(r) +
         '<span class="meta">' + esc(catMeta(r)) + '</span></span></button>');
       if (open && !r.unknown) out.push(detailRows(Core.catTx(S, ym, r.name), 'cat'));
     });
@@ -1032,6 +1040,10 @@
     out.push('</div>');
     if (!cats.some(function (r) { return r.budget; })) out.push('<p class="hint">막대는 이번 달 지출 중 이 분류가 차지하는 비중이에요. 설정에서 분류별 월 예산을 넣으면 예산 사용률 막대로 바뀝니다.</p>');
     out.push('</div>');
+
+    /* 🎯 핵심 루틴 한도 체크 — '지출 분류별' 카드 바로 아래 · '결제수단별 청구액' 카드 바로 위
+       (2026-12-13 은혜님 지정: 분류 예산 사용률 바로 밑에서 핵심 루틴만 따로 다시 확인) */
+    out.push(routineLimitCard(ym));
 
     /* 결제수단 */
     var ms = Core.methodSummary(S, ym);
@@ -1102,7 +1114,7 @@
   }
 
   /* ============================================================
-     🎯 핵심 루틴 한도 체크 — 요약 · 순자산 카드 바로 아래
+     🎯 핵심 루틴 한도 체크 — 요약 · '지출 분류별' 카드 바로 아래 · '결제수단별 청구액' 카드 바로 위
      ============================================================
      매달 지키고 싶은 생활비 몇 가지를 골라 '이번 달 얼마 썼는지 / 한도'를
      게이지로 보여 줍니다. 저장은 settings.routineLimits = [{ cat, limit }] 하나뿐이고
