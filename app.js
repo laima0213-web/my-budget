@@ -205,6 +205,14 @@
       ] }
     ];
   }
+  /* 혜택 목록은 배열 · 한 줄씩 쓴 글자 · Firebase 가 돌려주는 객체 모양을 모두 받아들입니다 */
+  function noteBenefits(v) {
+    var list = arrOf(v);
+    if (!list.length && typeof v === 'string') list = v.split('\n');
+    return list.map(function (s) {
+      return String(s == null ? '' : s).replace(/^\s*[·•\-*]\s*/, '').trim();
+    }).filter(Boolean);
+  }
   function emptyState() {
     return {
       v: 1,
@@ -276,10 +284,7 @@
     rawNotes.forEach(function (c) {
       if (!c || typeof c !== 'object') return;
       var name = String(c.name || '').trim();
-      var bens = Array.isArray(c.benefits) ? c.benefits : String(c.benefits || '').split('\n');
-      bens = bens.map(function (s) {
-        return String(s == null ? '' : s).replace(/^\s*[·•\-*]\s*/, '').trim();
-      }).filter(Boolean);
+      var bens = noteBenefits(c.benefits);
       if (!name && !bens.length) return;
       notes.push({ name: name, reach: String(c.reach || '').trim(), benefits: bens });
     });
@@ -1840,7 +1845,7 @@
     var raw = (S.settings && S.settings.cardNotes) || [];
     var src = raw.length ? raw : defaultCardNotes();
     return src.map(function (c) {
-      return { name: c.name || '', reach: c.reach || '', benefits: (c.benefits || []).slice() };
+      return { name: c.name || '', reach: c.reach || '', benefits: noteBenefits(c.benefits) };
     });
   }
 
