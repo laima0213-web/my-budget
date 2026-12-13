@@ -906,9 +906,11 @@
       { act: 'sum-income', go: '내역 ›', aria: esc(ym.slice(5, 7)) + '월 수입 내역 보기' }));
     out.push(kpi('rose', '실질 지출', Core.money(st.real),
       (st.installment ? '할부 ' + Core.money(st.installment) + ' 포함' : '지출 ' + Core.money(st.expense)) +
-      (st.discount ? ' · 할인 ' + Core.signed(st.discount) : '')));
+      (st.discount ? ' · 할인 ' + Core.signed(st.discount) : ''), '',
+      { act: 'sum-real', go: '내역 ›', aria: esc(ym.slice(5, 7)) + '월 실질 지출 내역 보기' }));
     out.push(kpi('', '이번 달 수지', Core.signedWon(st.balance), '전월 대비 ' + Core.signedWon(st.balance - prev.balance) +
-      (st.transfer ? ' · 이체 ' + Core.money(st.transfer) + '은 제외' : '')));
+      (st.transfer ? ' · 이체 ' + Core.money(st.transfer) + '은 제외' : ''), '',
+      { act: 'sum-balance', go: '내역 ›', aria: esc(ym.slice(5, 7)) + '월 수지 내역 보기' }));
     out.push(kpi('sage', '저축률',
       st.saveRate === null ? '—' : Core.pct(st.saveRate, 0),
       '목표 ' + Core.pct(target, 0) + ' ',
@@ -1659,6 +1661,12 @@
   }
 
   /* ---------- 거래 목록 ---------- */
+  /* 여러 구분을 한 번에 보는 필터 — 합계가 요약 카드 금액과 1원까지 맞도록
+     실질 = 지출 + 할부 + 카드할인(음수) / 수지 = 이체만 빼고 전부 */
+  var KIND_PRESET = {
+    '실질': ['지출', '할부', '카드할인'],
+    '수지': ['수입', '지출', '할부', '카드할인']
+  };
   function viewTxList() {
     var ym = ui.ym, all = Core.txOf(S, ym), out = [];
     var list = all.slice();
@@ -1670,7 +1678,13 @@
           Core.money(t.amount).indexOf(q) >= 0;
       });
     }
-    if (ui.fKind) list = list.filter(function (t) { return t.kind === ui.fKind; });
+    /* '실질'(지출+할부+카드할인) · '수지'(이체만 빼고 전부)는 여러 구분을 한 번에 보는 필터입니다.
+       요약의 '실질 지출'·'이번 달 수지' 카드를 누르면 이 필터로 내역이 열려요. */
+    if (ui.fKind) {
+      var preset = KIND_PRESET[ui.fKind];
+      list = preset ? list.filter(function (t) { return preset.indexOf(t.kind) >= 0; })
+                    : list.filter(function (t) { return t.kind === ui.fKind; });
+    }
     if (ui.fCat) list = list.filter(function (t) { return t.cat === ui.fCat; });
     if (ui.fMethod) list = list.filter(function (t) { return t.method === ui.fMethod; });
     list.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.id < b.id ? 1 : -1); });
@@ -1678,7 +1692,10 @@
     var iss = Core.issues(S, ym), issMap = {};
     iss.forEach(function (i) { issMap[i.id] = i.reasons; });
     out.push('<div class="searchbar"><input id="q" type="search" inputmode="search" placeholder="🔍 항목·분류·메모·금액 검색" value="' + esc(ui.q) + '" data-act="q"></div>');
-    out.push('<div class="filters">' + ['', '지출', '수입', '이체', '카드할인', '할부'].map(function (k) {
+    /* 평소 칩은 그대로 두고, '실질'·'수지'로 열렸을 때만 그 칩을 맨 앞에 세워 무엇을 보고 있는지 알게 합니다 */
+    var kindChips = ['', '지출', '수입', '이체', '카드할인', '할부'];
+    if (ui.fKind && KIND_PRESET[ui.fKind]) kindChips.unshift(ui.fKind);
+    out.push('<div class="filters">' + kindChips.map(function (k) {
       return '<button class="chip' + (ui.fKind === k ? ' on' : '') + '" data-act="fkind" data-v="' + k + '">' + (k || '전체') + '</button>';
     }).join('') + '</div>');
 
@@ -3078,6 +3095,23 @@
       ui.tab = 'list'; ui.listView = 'list';
       ui.fKind = '수입'; ui.fCat = ''; ui.fMethod = ''; ui.q = '';
       ui.selDate = ''; ui.selWeek = null;
+      histPush();                        /* 뒤로가기로 요약에 돌아올 수 있게 한 칸 쌓기 */
+      render();
+    },
+    /* 요약 '실질 지출' 카드 → 거래 탭 · 내역 목록 · 지출+할부+카드할인 */
+    'sum-real': function () {
+      ui.tab = 'list'; ui.listView = 'list';
+      ui.fKind = '실질'; ui.fCat = ''; ui.fMethod = ''; ui.q = '';
+      ui.selDate = ''; ui.selWeek = null;
+      histPush();
+      render();
+    },
+    /* 요약 '이번 달 수지' 카드 → 거래 탭 · 내역 목록 · 이체만 뺀 전부 */
+    'sum-balance': function () {
+      ui.tab = 'list'; ui.listView = 'list';
+      ui.fKind = '수지'; ui.fCat = ''; ui.fMethod = ''; ui.q = '';
+      ui.selDate = ''; ui.selWeek = null;
+      histPush();
       render();
     },
     gocal: function () { ui.tab = 'list'; ui.listView = 'cal'; ui.selDate = ''; ui.selWeek = null; render(); },
