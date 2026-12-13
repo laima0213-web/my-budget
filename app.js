@@ -1821,7 +1821,7 @@
     out.push('</tbody><tfoot><tr><td>합계</td><td>' + Core.money(t.total.income) + '</td><td>' + Core.money(t.total.real) + '</td><td>' + Core.signed(t.total.balance) + '</td></tr>' +
       '<tr><td>월평균</td><td>' + Core.money(t.total.avgIncome) + '</td><td>' + Core.money(t.total.avgReal) + '</td><td>' +
       (t.total.months ? Core.signed(t.total.balance / t.total.months) : '—') + '</td></tr></tfoot></table>' +
-      '<p class="hint">기록이 있는 달 ' + t.total.months + '개월 기준 · 저축률 ' + Core.pct(t.total.saveRate, 0) + '</p></div>');
+      '<p class="hint">기록이 있는 달 ' + t.total.months + '개월 기준</p></div>');
 
     out.push('<div class="card"><h2>월별 그래프</h2>' + svgBars(t.rows.map(function (r) {
       return { label: r.month + '', income: r.income, real: r.real };
@@ -2443,10 +2443,8 @@
       '<div class="btnline" style="margin-top:8px"><button class="btn ghost sm" data-act="catsheet">분류·결제수단 관리</button>' +
       '<button class="btn ghost sm" data-act="budgetsheet">분류별 예산 설정</button></div></div>');
 
+    /* 12-13 은혜님 "저축률은 다빼주" — '목표 저축률' 줄은 없앴습니다(저장된 settings.targetRate 값은 그대로 두되 화면에는 쓰지 않음) */
     out.push('<div class="card"><h2>' + ic('target', 15) + ' 목표</h2>' +
-      '<div class="li"><span class="lb"><span class="nm">목표 저축률</span><span class="sb">월간요약 저축률 카드에 표시돼요</span></span>' +
-      '<span class="rt num">' + Core.pct(S.settings.targetRate, 0) + '</span>' +
-      '<span class="mv"><button data-act="targetset" aria-label="수정">✎</button></span></div>' +
       '<div class="li"><span class="lb"><span class="nm">월 전체 예산</span><span class="sb">요약 맨 위 ‘오늘 남은 돈’ 카드에 쓰여요</span></span>' +
       '<span class="rt num">' + (S.settings.monthBudget ? Core.money(S.settings.monthBudget) : '—') + '</span>' +
       '<span class="mv"><button data-act="monthbudget" aria-label="수정">✎</button></span></div></div>');
@@ -2851,7 +2849,7 @@
       var cats = Core.catSummary(S, ym, { all: true }), ms = Core.methodSummary(S, ym);
       var sum = [['월간요약', ym], [],
         ['이번 달 수입', st.income], ['실질 지출 (지출+할부+카드할인)', st.real], ['이번 달 수지', st.balance],
-        ['저축률', st.saveRate === null ? '' : st.saveRate], ['이체 (합계 제외)', st.transfer],
+        ['이체 (합계 제외)', st.transfer],
         ['순자산 (자산추이)', (Core.latestNetWorth(S, ym) || {}).net || ''], [],
         ['지출 분류', '이번 달', '전월', '증감', '월 예산', '사용률']];
       cats.forEach(function (r) { sum.push([r.name, r.now, r.prev, r.diff, r.budget || '', r.useRate === null ? '' : r.useRate]); });
@@ -2861,7 +2859,7 @@
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sum), '월간요약');
 
       /* 설정 */
-      var set = [['설정'], ['지출 분류', '월 예산', '', '수입 분류', '', '결제수단', '', '목표 저축률', Core.num(S.settings.targetRate)]];
+      var set = [['설정'], ['지출 분류', '월 예산', '', '수입 분류', '', '결제수단']];
       var maxN = Math.max(S.settings.expCats.length, S.settings.incCats.length, S.settings.methods.length);
       for (var i = 0; i < maxN; i++) {
         var e = S.settings.expCats[i], inc = S.settings.incCats[i], me = S.settings.methods[i];
@@ -2870,10 +2868,10 @@
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(set), '설정');
 
       /* 연간추이 */
-      var yrs = Core.yearsInData(S), yr = [['연도', ui.year], [], ['월', '수입', '실질 지출', '수지', '저축률']];
+      var yrs = Core.yearsInData(S), yr = [['연도', ui.year], [], ['월', '수입', '실질 지출', '수지']];
       var yt = Core.yearTable(S, ui.year);
-      yt.rows.forEach(function (r) { yr.push([r.label, r.income, r.real, r.balance, r.saveRate === null ? '' : r.saveRate]); });
-      yr.push(['합계', yt.total.income, yt.total.real, yt.total.balance, yt.total.saveRate === null ? '' : yt.total.saveRate], []);
+      yt.rows.forEach(function (r) { yr.push([r.label, r.income, r.real, r.balance]); });
+      yr.push(['합계', yt.total.income, yt.total.real, yt.total.balance], []);
       yr.push(['분류별 연간 지출']);
       Core.yearCatTotals(S, ui.year).forEach(function (r) { yr.push([r.name, r.total]); });
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(yr), '연간추이');
@@ -3412,13 +3410,6 @@
         if (S.settings.expCats[i]) S.settings.expCats[i].budget = Core.num(inp.value);
       });
       save(); w.close(); toast('예산을 저장했어요'); render();
-    },
-    targetset: function () {
-      var cur = Math.round(Core.num(S.settings.targetRate) * 100);
-      var v = window.prompt('목표 저축률 (%)', String(cur));
-      if (v === null) return;
-      var n = Core.num(v); if (n < 0 || n > 100) { toast('0~100 사이로 적어 주세요'); return; }
-      S.settings.targetRate = n / 100; save(); toast('목표를 ' + n + '%로 했어요');
     },
     monthbudget: function () { openMonthBudgetSheet(); },
     mbfill: function (v, el) {
