@@ -1700,10 +1700,11 @@
     var iss = Core.issues(S, ym), issMap = {};
     iss.forEach(function (i) { issMap[i.id] = i.reasons; });
     out.push('<div class="searchbar"><input id="q" type="search" inputmode="search" placeholder="🔍 항목·분류·메모·금액 검색" value="' + esc(ui.q) + '" data-act="q"></div>');
-    /* 평소 칩은 그대로 두고, '실질'·'수지'·'결제예정'으로 열렸을 때만 그 칩을 맨 앞에 세워 무엇을 보고 있는지 알게 합니다 */
-    var kindChips = ['', '지출', '수입', '이체', '카드할인', '할부'];
+    /* '전체' 바로 뒤에 '결제예정' 칩을 늘 세워 둡니다 — 요약의 '결제 예정' 카드로 들어오든
+       하단 '거래' 탭을 직접 눌러 들어오든 같은 자리에서 바로 고를 수 있게.
+       '실질'·'수지'는 지금처럼 요약 카드에서 들어왔을 때만 맨 앞에 세웁니다. */
+    var kindChips = ['', '결제예정', '지출', '수입', '이체', '카드할인', '할부'];
     if (ui.fKind && KIND_PRESET[ui.fKind]) kindChips.unshift(ui.fKind);
-    if (ppMode) kindChips.unshift('결제예정');
     out.push('<div class="filters">' + kindChips.map(function (k) {
       return '<button class="chip' + (ui.fKind === k ? ' on' : '') + '" data-act="fkind" data-v="' + k + '">' + (k || '전체') + '</button>';
     }).join('') + '</div>');
