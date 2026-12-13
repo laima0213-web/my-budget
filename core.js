@@ -87,8 +87,12 @@ var Core = (function () {
   function catSummary(S, ym, opts) {
     opts = opts || {};
     var cats = (S.settings.expCats || []).slice();
+    var hidden = S.settings.hiddenCats || [];
     var names = {}, rows = [], i;
     for (i = 0; i < cats.length; i++) { names[cats[i].name] = 1; rows.push({ name: cats[i].name, budget: num(cats[i].budget) }); }
+    /* '고정비' 는 고정비 일괄 넣기가 만드는 분류라 설정(expCats)에 없어도 '설정에 없음'으로 보지 않습니다.
+       정상 분류처럼 집계하고(예산 0), 목록에서 숨긴 이름일 때만 올리지 않아요. */
+    if (!names['고정비'] && hidden.indexOf('고정비') < 0) { names['고정비'] = 1; rows.push({ name: '고정비', budget: 0 }); }
     var cur = txOf(S, ym), prev = txOf(S, addMonths(ym, -1));
     var extra = {};
     function addTo(list, field) {
@@ -104,7 +108,6 @@ var Core = (function () {
     addTo(cur, 'now'); addTo(prev, 'prev');
     var extraNames = Object.keys(extra);
     /* 목록에서 숨긴 이름은 표에 올리지 않습니다(거래·합계는 그대로) */
-    var hidden = S.settings.hiddenCats || [];
     for (i = 0; i < extraNames.length; i++) {
       if (hidden.indexOf(extraNames[i]) >= 0) continue;
       rows.push({ name: extraNames[i], budget: 0, now: 0, prev: 0, unknown: true });
@@ -302,7 +305,8 @@ var Core = (function () {
     var list = ym ? txOf(S, ym) : (S.tx || []), out = [];
     for (i = 0; i < list.length; i++) {
       var t = list[i], reasons = [];
-      if ((t.kind === '지출' || t.kind === '할부') && t.cat && !expNames[t.cat]) reasons.push('분류 확인');
+      /* '고정비' 는 앱이 일괄 넣기로 만드는 분류라 설정에 없어도 확인 대상이 아닙니다 */
+      if ((t.kind === '지출' || t.kind === '할부') && t.cat && t.cat !== '고정비' && !expNames[t.cat]) reasons.push('분류 확인');
       if (t.kind === '수입' && t.cat && !incNames[t.cat]) reasons.push('분류 확인');
       if (!t.cat && (t.kind === '지출' || t.kind === '수입' || t.kind === '할부')) reasons.push('분류 없음');
       if (t.method && !methods[t.method]) reasons.push('결제수단 확인');
@@ -343,30 +347,40 @@ var Core = (function () {
      · dup   : 이번 달 거래내역에 이미 들어가 있음 (한 건이 두 고정비에 겹쳐 잡히지 않게 used 로 표시)
      · zero  : 금액이 0원 이하인 고정비 — 새로 넣지 않고, 넣기/빼기 건수에도 세지 않습니다.
                (예전에 0원으로 들어간 거래가 남아 있으면 dupTx 로 잡아 개별 빼기·전체 빼기에서 지울 수 있게 합니다)
-     · fixedId 로 넣은 거래를 가장 먼저 찾고, 없으면 예전처럼 항목명+금액으로 찾습니다. */
+     · fixedId 로 넣은 거래를 가장 먼저 찾고, 없으면 예전처럼 항목명+금액으로 찾습니다.
+     · 고정비 일괄 넣기는 말일 날짜의 '고정비 (N건)' 거래 1건이 여러 고정비를 담으므로,
+       fixedId 뿐 아니라 fixedIds 배열 안의 각 id 도 같은 거래(dupTx)로 이어 줍니다.
+       (한 거래가 여러 항목을 가리키는 것은 정상이라 used 로 막지 않습니다) */
   function fixedPlan(S, ym) {
-    var fixed = S.fixed || [], tx = txOf(S, ym), out = [], used = {};
-    for (var i = 0; i < fixed.length; i++) {
-      var f = fixed[i], dup = null, j;
+    var fixed = S.fixed || [], tx = txOf(S, ym), out = [], used = {}, byFix = {}, i, j;
+    for (i = 0; i < tx.length; i++) {
+      var t0 = tx[i];
+      if (!t0) continue;
+      if (Array.isArray(t0.fixedIds)) {
+        for (j = 0; j < t0.fixedIds.length; j++) {
+          var fid0 = t0.fixedIds[j];
+          if (fid0 && !byFix[fid0]) byFix[fid0] = t0;
+        }
+      }
+      if (t0.fixedId && !byFix[t0.fixedId]) byFix[t0.fixedId] = t0;
+    }
+    for (i = 0; i < fixed.length; i++) {
+      var f = fixed[i], dup = null;
       var amount = fixedAmountForYm(f, ym);
       var k = amortK(f, ym);
       var zero = num(amount) <= 0;
       /* 기간 밖: 시작 전(beforeStart) / 상환 끝난 뒤(afterEnd) — 그 달 합계·넣기에서 빠집니다 */
       var beforeStart = !!(f.startYm && String(ym) < String(f.startYm));
       var afterEnd = !!(f.endYm && String(ym) > String(f.endYm));
-      for (j = 0; j < tx.length; j++) {
-        var t = tx[j], tk = t.id || ('#' + j);
-        if (used[tk]) continue;
-        if (t.fixedId && f.id && t.fixedId === f.id) { dup = t; break; }
-      }
+      if (f.id && byFix[f.id]) dup = byFix[f.id];
       if (!dup) {
         for (j = 0; j < tx.length; j++) {
           var t2 = tx[j], tk2 = t2.id || ('#' + j);
-          if (used[tk2]) continue;
+          if (used[tk2] || (Array.isArray(t2.fixedIds) && t2.fixedIds.length)) continue;
           if (t2.item && f.item && t2.item === f.item && num(t2.amount) === num(amount) && t2.kind !== '이체') { dup = t2; break; }
         }
       }
-      if (dup) used[dup.id || ('#' + tx.indexOf(dup))] = 1;
+      if (dup && !(Array.isArray(dup.fixedIds) && dup.fixedIds.length)) used[dup.id || ('#' + tx.indexOf(dup))] = 1;
       out.push({
         f: f, amount: amount, dup: !!dup && !zero, dupTx: dup, ex: !!f.ex, zero: zero,
         beforeStart: beforeStart, afterEnd: afterEnd,
@@ -510,10 +524,15 @@ var Core = (function () {
     var basis = set.budgetBasis === 'all' ? 'all' : 'var';
     var dim = daysInMonth(ym), isCur = ymOf(today) === ym;
     var day = isCur ? parseInt(today.slice(8, 10), 10) : 0;
-    var plan = fixedPlan(S, ym), fixedIds = {}, fixedAmt = 0, i;
+    var plan = fixedPlan(S, ym), fixedIds = {}, fixedAmt = 0, fixedSeen = [], i;
     for (i = 0; i < plan.length; i++) {
       var p = plan[i];
-      if (p.dup && p.dupTx) { fixedIds[p.dupTx.id] = 1; fixedAmt += Math.abs(num(p.dupTx.amount)); }
+      /* 일괄 넣기 1건이 여러 고정비를 가리키므로 같은 거래 금액은 한 번만 셉니다 */
+      if (p.dup && p.dupTx && fixedSeen.indexOf(p.dupTx) < 0) {
+        fixedSeen.push(p.dupTx);
+        if (p.dupTx.id) fixedIds[p.dupTx.id] = 1;
+        fixedAmt += Math.abs(num(p.dupTx.amount));
+      }
     }
     var spentAll = st.real, spentVar = st.real - fixedAmt;
     var todayAll = 0, todayVar = 0, list = isCur ? txOf(S, ym) : [];
