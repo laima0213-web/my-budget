@@ -168,7 +168,7 @@
     trendSeg: 'year', catAll: false, q: '', fKind: '', fCat: '', fMethod: '',
     listView: 'cal',   // 거래 탭 기본 화면: 'cal' 한달 달력 / 'list' 내역 목록
     selDate: '', selWeek: null,   // 달력에서 고른 날짜 · 주 (달을 바꾸면 풀림)
-    openCats: {}, openMethods: {},                 // 요약에서 펼쳐 둔 분류·결제수단 (달을 바꾸면 접힘)
+    openCats: {}, openMethods: {}, openLimits: {},  // 요약에서 펼쳐 둔 분류·결제수단·핵심 루틴 (달을 바꾸면 접힘)
     cloudState: 'local', seedApplied: false, lockFail: 0, lockUntil: 0,
     skipPin: false,   // 방금 이메일+비밀번호로 직접 로그인했을 때는 PIN을 또 묻지 않아요
     pinPassed: false,  // 이번에 앱을 연 뒤 PIN을 통과했는지
@@ -255,6 +255,10 @@
     out.settings.monthBudget = Core.num(out.settings.monthBudget);
     out.settings.budgetBasis = out.settings.budgetBasis === 'all' ? 'all' : 'var';
     out.settings.hiddenCats = (out.settings.hiddenCats || []).slice();
+    /* 핵심 루틴 한도: Firebase 가 돌려주는 객체 모양도 배열로 받아들이고, 값이 없으면 아예 지워 기본 추천이 보이게 합니다 */
+    var rawLimits = normRoutineLimits(out.settings.routineLimits);
+    if (rawLimits.length) out.settings.routineLimits = rawLimits;
+    else delete out.settings.routineLimits;
     /* 카드실적: 목표·별칭은 숫자로 저장된 예전 값도 받아들이고, 빠진 카드는 기본값으로 채웁니다 */
     var rawGoals = out.settings.cardGoals || {}, goals = {};
     Object.keys(defaultCardGoals()).forEach(function (k) {
@@ -912,6 +916,9 @@
         : '추이 > 자산에 잔액을 적으면 보여요'));
     out.push('</div>');
 
+    /* 🎯 핵심 루틴 한도 체크 — 순자산 카드 바로 아래 · 한달 달력 카드 바로 위 (은혜님이 고른 자리) */
+    out.push(routineLimitCard(ym));
+
     /* 📅 한달 달력 · 주별 지출 그림 바로가기 (문을 한 번에 찾게) */
     var calSum = Core.monthCalendar(S, ym);
     out.push('<div class="card calcue">' +
@@ -1092,6 +1099,203 @@
     out.push('<p class="haru-hint">남은 ' + h.daysLeft + '일(오늘 포함) · 하루치 = 어제까지 남은 예산 ÷ 남은 날짜</p>');
     out.push('</div>');
     return out.join('');
+  }
+
+  /* ============================================================
+     🎯 핵심 루틴 한도 체크 — 요약 · 순자산 카드 바로 아래
+     ============================================================
+     매달 지키고 싶은 생활비 몇 가지를 골라 '이번 달 얼마 썼는지 / 한도'를
+     게이지로 보여 줍니다. 저장은 settings.routineLimits = [{ cat, limit }] 하나뿐이고
+     거래·예산·분류·고정비는 건드리지 않습니다.
+     · 80% 미만 안전(세이지) · 80~100% 주의(골드) · 100% 이상 초과(로즈)
+     · 아직 저장한 값이 없으면 설정의 지출 분류에서 실제로 있는 생활비 이름을 골라
+       '기본 추천 항목'으로 보여 주고(저장은 하지 않음), '한도 설정 ✎'에서 바꾸면 그때 남습니다. */
+  var RLIM_LB = { safe: '안전', warn: '주의', over: '초과' };
+  /* 기본 추천으로 먼저 살펴볼 생활비 분류 — 실제로 있는 이름만 씁니다(없으면 건너뜀) */
+  var RLIM_PICK = ['식비(배달외식)', '식비(식재료)', '생활용품', '식비(간식)'];
+  /* 은혜님 분류 이름은 바뀌어 왔습니다(생활용품 → 잡화소모). 그대로 없으면 가까운 이름을 찾습니다 */
+  var RLIM_ALIAS = {
+    '식비(배달외식)': ['배달', '외식'],
+    '식비(식재료)': ['식재료', '장보기'],
+    '생활용품': ['잡화소모', '생활용품', '생활', '잡화'],
+    '식비(간식)': ['간식', '카페']
+  };
+  /* 기본 추천을 채울 때는 학원·보험·대출처럼 매달 거의 고정으로 나가는 큰 분류는 뺍니다 */
+  var RLIM_SKIP = /(학원|보험|대출|관리비|통신|세금|경조|모임|OTT)/;
+
+  /* 원하는 이름 → 실제 설정에 있는 이름 (정확한 이름 우선, 없으면 가까운 이름) */
+  function rlimPickCat(want, cats) {
+    if (cats.indexOf(want) >= 0) return want;
+    var alias = RLIM_ALIAS[want] || [], i, hit;
+    for (i = 0; i < alias.length; i++) {
+      if (cats.indexOf(alias[i]) >= 0) return alias[i];
+      hit = cats.filter(function (c) { return c.indexOf(alias[i]) >= 0; })[0];
+      if (hit) return hit;
+    }
+    return '';
+  }
+
+  function normRoutineLimits(v) {
+    return arrOf(v).map(function (r) {
+      return {
+        cat: String((r && r.cat) || '').trim(),
+        limit: Math.round(Core.num(r && r.limit))
+      };
+    }).filter(function (r) { return r.cat && r.limit > 0; });
+  }
+  /* 저장된 값 (없으면 빈 배열) — 이때만 설정에서 고른 항목이에요 */
+  function routineLimitsSaved() {
+    return normRoutineLimits(S.settings && S.settings.routineLimits);
+  }
+  /* 보여 줄 목록: 저장값이 있으면 그것, 없으면 기본 추천 세트 */
+  function routineLimitsFor(ym) {
+    var saved = routineLimitsSaved();
+    if (saved.length) return { list: saved, isDefault: false };
+    return { list: routineLimitsDefault(ym), isDefault: true };
+  }
+  function normLimitAmount(v) {
+    v = Core.num(v);
+    return v > 0 ? Math.max(10000, Math.ceil(v / 10000) * 10000) : 0;
+  }
+  /* 기본 추천 한도 금액 — 그 분류에 월 예산이 있으면 예산, 없으면 지난달 지출을 1만 원 단위로 올림
+     (지난달에 안 썼으면 이번 달 지출 기준, 둘 다 0원이면 추천에서 뺍니다) */
+  function routineLimitsDefault(ym) {
+    var cats = (S.settings.expCats || []).map(function (c) { return c.name; });
+    var cur = {}, prev = {}, bud = {};
+    Core.catSummary(S, ym, { all: true }).forEach(function (r) { cur[r.name] = Core.num(r.now); bud[r.name] = Core.num(r.budget); });
+    Core.catSummary(S, Core.addMonths(ym, -1), { all: true }).forEach(function (r) { prev[r.name] = Core.num(r.now); });
+    var pick = [], i;
+    for (i = 0; i < RLIM_PICK.length; i++) {
+      var n = rlimPickCat(RLIM_PICK[i], cats);
+      if (n && pick.indexOf(n) < 0) pick.push(n);
+    }
+    /* 우선순위 이름으로 3개가 안 되면 지난달 지출이 큰 생활비 분류로 채웁니다 */
+    if (pick.length < 3) {
+      cats.slice().sort(function (a, b) { return Core.num(prev[b]) - Core.num(prev[a]) || Core.num(cur[b]) - Core.num(cur[a]); })
+        .forEach(function (c) {
+          if (pick.length >= 4 || pick.indexOf(c) >= 0 || RLIM_SKIP.test(c)) return;
+          if (Core.num(prev[c]) > 0) pick.push(c);
+        });
+    }
+    var list = [];
+    pick.forEach(function (c) {
+      var lim = Core.num(bud[c]) || normLimitAmount(Core.num(prev[c]) || Core.num(cur[c]));
+      if (lim > 0) list.push({ cat: c, limit: lim });
+    });
+    return list.slice(0, 4);
+  }
+  function limitState(rate) { return rate >= 1 ? 'over' : rate >= 0.8 ? 'warn' : 'safe'; }
+  function limitBar(rate, st) {
+    var w = rate > 0 ? Math.max(2, Math.min(100, rate * 100)) : 0;
+    return '<span class="rlim-bar"><i class="' + st + '" style="width:' + w.toFixed(1) + '%"></i></span>';
+  }
+  function rlimAmount(used, lim) {
+    return '<span class="amt num">' + Core.money(used) + ' <i>/ ' + Core.money(lim) + '</i></span>';
+  }
+
+  function routineLimitCard(ym) {
+    var rl = routineLimitsFor(ym), list = rl.list, out = [];
+    var nowBy = {};
+    Core.catSummary(S, ym, { all: true }).forEach(function (r) { nowBy[r.name] = Core.num(r.now); });
+
+    out.push('<div class="card rlim"><h2>' + ic('target', 15) + ' 핵심 루틴 한도 체크' +
+      '<button class="chip mini rlim-set" data-act="rlimset">한도 설정 ✎</button></h2>');
+
+    if (!list.length) {
+      out.push('<div class="rlim-empty">매달 지키고 싶은 생활비 몇 가지만 골라 두면<br>얼마나 썼는지 게이지로 한눈에 보여 드려요</div>' +
+        '<button class="btn ghost sm rlim-emptybtn" data-act="rlimset">핵심 루틴 고르기</button></div>');
+      return out.join('');
+    }
+    if (rl.isDefault) out.push('<p class="rlim-note">' + ic('sparkle', 11) + ' 기본 추천 항목 · 한도 설정에서 바꿀 수 있어요</p>');
+
+    var tUsed = 0, tLimit = 0;
+    out.push('<div class="rlim-rows">');
+    list.forEach(function (it) {
+      var used = Core.num(nowBy[it.cat]), lim = Core.num(it.limit);
+      var rate = lim ? used / lim : 0, st = limitState(rate), left = lim - used;
+      tUsed += used; tLimit += lim;
+      var open = !!ui.openLimits[it.cat];
+      out.push('<button class="rlim-row' + (open ? ' open' : '') + '" data-act="rlimcat" data-cat="' + esc(it.cat) + '"' +
+        ' aria-expanded="' + (open ? 'true' : 'false') + '">' +
+        '<span class="rlim-l1"><span class="nm">' + esc(it.cat) + '</span>' + rlimAmount(used, lim) + '</span>' +
+        '<span class="rlim-l2">' + limitBar(rate, st) +
+        '<span class="pc num ' + st + '">' + Core.pct(rate, 0) + '</span>' +
+        '<span class="st ' + st + '">' + RLIM_LB[st] + '</span></span>' +
+        '<span class="rlim-l3 num' + (left < 0 ? ' over' : '') + '">' +
+        (left < 0 ? Core.money(-left) + '원 초과' : '남은 한도 ' + Core.money(left) + '원') + '</span></button>');
+      /* 누르면 그 분류의 이 달 지출 내역이 바로 아래에 (기존 '지출 분류별' 펼침과 같은 모양) */
+      if (open) out.push(detailRows(Core.catTx(S, ym, it.cat), 'cat', 'rlimsubrows'));
+    });
+    out.push('</div>');
+
+    var tRate = tLimit ? tUsed / tLimit : 0, tst = limitState(tRate);
+    out.push('<div class="rlim-total">' +
+      '<span class="rlim-l1"><span class="nm">루틴 합계</span>' + rlimAmount(tUsed, tLimit) + '</span>' +
+      '<span class="rlim-l2">' + limitBar(tRate, tst) +
+      '<span class="pc num ' + tst + '">' + Core.pct(tRate, 0) + '</span>' +
+      '<span class="st ' + tst + '">' + RLIM_LB[tst] + '</span></span></div>');
+    out.push('</div>');
+    return out.join('');
+  }
+
+  /* ---------- 핵심 루틴 한도 설정 시트 ---------- */
+  function openRoutineLimitSheet() {
+    var saved = routineLimitsSaved();
+    var w = sheet('핵심 루틴 한도 설정',
+      '<p class="hint" style="margin-top:0">매달 지키고 싶은 분류와 월 한도를 골라 두면 요약에 게이지로 보여 드려요. 한도를 넘으면 색이 바뀝니다.</p>' +
+      '<div class="rl-rows"></div>' +
+      '<div class="btnrow"><button class="btn ghost sm" data-act="rladd">＋ 항목 추가</button>' +
+      (saved.length ? '<button class="btn ghost sm" data-act="rlreset" style="margin-left:auto">기본 추천으로</button>' : '') + '</div>' +
+      '<div class="btnrow" style="margin-top:14px"><button class="btn ghost" data-close="1">취소</button><button class="btn" data-act="rlsave">저장</button></div>');
+    /* 열 때는 화면에 보이던 목록(저장값 또는 기본 추천)을 그대로 채워 둡니다 */
+    w.rlim = saved.length ? saved : routineLimitsDefault(ui.ym);
+    drawRoutineLimits(w);
+    return w;
+  }
+  function rlimCatOptions(cur, sel) {
+    var names = (S.settings.expCats || []).map(function (c) { return c.name; });
+    if (sel && names.indexOf(sel) < 0) names = [sel].concat(names);   /* 설정에서 사라진 이름도 그대로 보이게 */
+    return names.map(function (n) {
+      return '<option value="' + esc(n) + '"' + (n === sel ? ' selected' : '') + '>' + esc(n) + '</option>';
+    }).join('');
+  }
+  function drawRoutineLimits(w) {
+    var list = w.rlim || [], box = $('.rl-rows', w.body);
+    if (!box) return;
+    box.innerHTML = list.length ? list.map(function (it, i) {
+      return '<div class="rl-row">' +
+        '<div class="rl-hd"><span class="rl-no">루틴 ' + (i + 1) + '</span>' +
+        '<button class="rl-del" data-act="rldel" data-v="' + i + '">✕ 지우기</button></div>' +
+        '<div class="field"><label>분류</label><select class="rlCat">' + rlimCatOptions(it.cat, it.cat) + '</select></div>' +
+        '<div class="field"><label>월 한도 (원)</label>' +
+        '<input type="number" inputmode="numeric" class="rlLimit" value="' + (Core.num(it.limit) || '') + '" placeholder="예: 300000"></div></div>';
+    }).join('') : '<div class="rl-empty">항목이 없어요. 아래 <b>＋ 항목 추가</b>로 골라 주세요.<br>저장하지 않고 닫으면 그대로예요.</div>';
+  }
+  /* 시트에 적힌 값을 그대로 읽습니다 — 추가·삭제로 줄을 다시 그릴 때 씨앗 */
+  function readRoutineRows(w) {
+    var list = [];
+    $$('.rl-row', w.body).forEach(function (row) {
+      list.push({
+        cat: String(($('.rlCat', row) || {}).value || '').trim(),
+        limit: Math.round(Core.num(($('.rlLimit', row) || {}).value))
+      });
+    });
+    return list;
+  }
+  /* 저장할 때 검사 — 분류를 골랐는데 금액을 비웠거나 같은 분류가 두 번이면 저장하지 않고 알려 줍니다 */
+  function readRoutineLimits(w) {
+    var list = [], err = '', seen = {};
+    $$('.rl-row', w.body).forEach(function (row) {
+      var cat = String(($('.rlCat', row) || {}).value || '').trim();
+      var raw = String(($('.rlLimit', row) || {}).value || '').trim();
+      var lim = Math.round(Core.num(raw));
+      if (!cat) return;
+      if (!(lim > 0)) { err = err || '‘' + cat + '’ 한도 금액을 적어 주세요'; return; }
+      if (seen[cat]) { err = err || '같은 분류가 두 번 있어요 · 하나만 남겨 주세요'; return; }
+      seen[cat] = 1;
+      list.push({ cat: cat, limit: lim });
+    });
+    return { list: list, err: err };
   }
 
   /* 요약 행 아래에 펼칠 내역 — 날짜 · 항목 · 결제수단 · 메모 · 금액(할인은 −) */
@@ -2786,8 +2990,8 @@
       histPush();                        /* 뒤로가기로 앞 탭에 돌아올 수 있게 한 칸 쌓기 */
       render();
     },
-    mon: function (v) { ui.ym = Core.addMonths(ui.ym, parseInt(v, 10)); ui.openCats = {}; ui.openMethods = {}; ui.selDate = ''; ui.selWeek = null; render(); },
-    today: function () { ui.ym = Core.ymOf(Core.todayStr()); ui.openCats = {}; ui.openMethods = {}; ui.selDate = ''; ui.selWeek = null; render(); },
+    mon: function (v) { ui.ym = Core.addMonths(ui.ym, parseInt(v, 10)); ui.openCats = {}; ui.openMethods = {}; ui.openLimits = {}; ui.selDate = ''; ui.selWeek = null; render(); },
+    today: function () { ui.ym = Core.ymOf(Core.todayStr()); ui.openCats = {}; ui.openMethods = {}; ui.openLimits = {}; ui.selDate = ''; ui.selWeek = null; render(); },
     /* 거래 탭: 한달 달력 ↔ 내역 목록 */
     listseg: function (v) { ui.listView = v; render(); },
     /* 요약 '이번 달 수입' 카드를 누르면 그 달 수입 내역을 한 번에 (거래 탭 · 내역 목록 · 수입만) */
@@ -2812,6 +3016,41 @@
     caladd: function (v) { openTxSheet(null, v); },
     catall: function () { ui.catAll = !ui.catAll; render(); },
     'sum-cat': function (v, el) { toggleSumRow('openCats', el.getAttribute('data-cat'), 'sum-cat', 'data-cat'); },
+    /* 🎯 핵심 루틴 한도 체크 — 분류 줄을 누르면 그 달 내역 펼침, '한도 설정 ✎'은 설정 시트 */
+    rlimcat: function (v, el) { toggleSumRow('openLimits', el.getAttribute('data-cat'), 'rlimcat', 'data-cat'); },
+    rlimset: function () { openRoutineLimitSheet(); },
+    rladd: function (v, el) {
+      var w = el.closest('.sheetwrap'), rows = readRoutineRows(w);
+      var names = (S.settings.expCats || []).map(function (c) { return c.name; });
+      var used = {}; rows.forEach(function (x) { if (x.cat) used[x.cat] = 1; });
+      var pick = names.filter(function (n) { return !used[n]; })[0] || names[0] || '';
+      w.rlim = rows.concat([{ cat: pick, limit: 0 }]);
+      drawRoutineLimits(w);
+      var lims = $$('.rlLimit', w.body);
+      if (lims.length) lims[lims.length - 1].focus();
+    },
+    rldel: function (v, el) {
+      var w = el.closest('.sheetwrap'), rows = readRoutineRows(w);
+      rows.splice(parseInt(v, 10) || 0, 1);
+      w.rlim = rows;
+      drawRoutineLimits(w);
+    },
+    rlsave: function (v, el) {
+      var w = el.closest('.sheetwrap'), cur = readRoutineLimits(w);
+      if (cur.err) { toast(cur.err); return; }
+      if (cur.list.length) S.settings.routineLimits = cur.list;
+      else delete S.settings.routineLimits;
+      save({ render: false });
+      w.close();
+      renderKeep('.rlim');
+      toast(cur.list.length ? '핵심 루틴 한도를 저장했어요' : '핵심 루틴을 비웠어요');
+    },
+    rlreset: function (v, el) {
+      var w = el.closest('.sheetwrap');
+      w.rlim = routineLimitsDefault(ui.ym);
+      drawRoutineLimits(w);
+      toast('기본 추천 항목으로 채웠어요 · 저장을 누르면 이대로 남아요');
+    },
     /* '지출 분류별' 목록의 '식비 전체' — 세부 식비를 펼치고 접기 (누른 줄이 화면 밖으로 밀리지 않게) */
     'sum-food': function (v, el) { toggleSumRow('openCats', el.getAttribute('data-cat'), 'sum-food', 'data-cat'); },
     /* 설정에 없는 분류 정리 */

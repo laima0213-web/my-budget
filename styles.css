@@ -701,6 +701,65 @@ nav.bottom .ic svg{display:block}
   .haru-sub{font-size:11.5px}
 }
 
+/* ============================================================
+   🎯 핵심 루틴 한도 체크 (요약 · 순자산 카드 아래)
+   심플·모던 성인용 — 큰 숫자 없이 한 줄에 분류·사용액, 게이지·%·배지
+   안전 세이지 #4E7A5C · 주의 골드 #B8862B · 초과 로즈 #C9705F
+   ============================================================ */
+.rlim{padding:14px 14px 12px}
+.rlim h2{flex-wrap:nowrap}
+.rlim-set{
+  margin-left:auto;flex:0 0 auto;padding:5px 9px;font-size:10.5px;font-weight:800;letter-spacing:-.2px;
+  color:var(--sage-ink);background:var(--mint);border:1px solid var(--mint2);border-radius:999px;
+}
+.rlim-set:active{transform:scale(.96)}
+.rlim-note{display:flex;align-items:center;gap:4px;margin:-2px 0 9px;font-size:10.5px;color:var(--ink3);letter-spacing:-.2px;word-break:keep-all}
+.rlim-note .ico{flex:0 0 auto;color:var(--gold);opacity:.85}
+.rlim-rows{display:flex;flex-direction:column}
+.rlim-row{
+  display:block;width:100%;text-align:left;padding:8px 4px 9px;margin:0 -4px;
+  border-radius:11px;border-bottom:1px dashed #EDE7DA;
+}
+.rlim-row:last-child{border-bottom:0}
+.rlim-row:active{background:#F5EFE1}
+.rlim-row.open{background:#FAF6EC}
+.rlim-l1{display:flex;align-items:baseline;gap:8px}
+.rlim-l1 .nm{
+  flex:1;min-width:0;font-size:12.5px;font-weight:800;color:var(--ink);letter-spacing:-.2px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.rlim-l1 .amt{font-size:12px;font-weight:800;color:var(--ink);letter-spacing:-.2px;white-space:nowrap;flex:0 0 auto}
+.rlim-l1 .amt i{font-style:normal;font-weight:700;font-size:11px;color:var(--ink3)}
+.rlim-l2{display:flex;align-items:center;gap:7px;margin-top:6px}
+.rlim-bar{flex:1;min-width:24px;display:block;height:7px;border-radius:99px;background:#EFEADC;overflow:hidden}
+.rlim-bar>i{display:block;height:100%;border-radius:99px;transition:width .22s}
+.rlim-bar>i.safe{background:linear-gradient(90deg,#6E9A7B,#4E7A5C)}
+.rlim-bar>i.warn{background:linear-gradient(90deg,#D8A94A,#B8862B)}
+.rlim-bar>i.over{background:linear-gradient(90deg,#E0A08F,#C9705F)}
+.rlim-l2 .pc{flex:0 0 auto;min-width:34px;text-align:right;font-size:11.5px;font-weight:800;color:var(--ink2)}
+.rlim-l2 .pc.warn{color:#8A5F12}
+.rlim-l2 .pc.over{color:#AE4229}
+.rlim-l2 .st{flex:0 0 auto;font-size:10px;font-weight:800;line-height:1.25;border-radius:999px;padding:2.5px 8px;white-space:nowrap}
+.rlim-l2 .st.safe{background:var(--mint);color:var(--sage-ink)}
+.rlim-l2 .st.warn{background:var(--gold-soft);color:#7D5A15}
+.rlim-l2 .st.over{background:var(--rose-soft);color:#96483A}
+.rlim-l3{display:block;margin-top:4px;font-size:10.5px;color:var(--ink3);letter-spacing:-.2px}
+.rlim-l3.over{color:#AE4229;font-weight:700}
+.rlim .subrows.rlimsubrows{margin:2px 0 8px 14px}
+.rlim-total{margin-top:7px;padding:10px 10px 9px;border-radius:13px;background:linear-gradient(160deg,#F5FAF4,#E9F3EA);border:1px solid #DCE9DE}
+.rlim-total .rlim-l1 .nm{font-size:12px}
+.rlim-total .rlim-l2{margin-top:5px}
+.rlim-empty{margin:2px 0 0;padding:6px 4px 0;text-align:center;font-size:12px;line-height:1.6;color:var(--ink3);word-break:keep-all}
+.rlim-emptybtn{width:auto;margin:10px auto 0}
+
+/* 핵심 루틴 한도 설정 시트 */
+.rl-row{border:1px solid var(--line);border-radius:14px;padding:10px 11px 1px;margin-bottom:10px;background:#fff}
+.rl-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.rl-no{display:inline-block;font-size:11px;font-weight:800;color:var(--sage-ink);background:var(--mint);border-radius:999px;padding:2px 8px;line-height:1.4}
+.rl-del{font-size:11.5px;font-weight:700;color:#96483A;background:#FBEDE9;border:1px solid #F0D5CD;border-radius:999px;padding:3px 9px;line-height:1.3;flex:0 0 auto}
+.rl-del:active{transform:scale(.96)}
+.rl-empty{border:1.5px dashed #E4E0D2;border-radius:14px;padding:16px 10px;text-align:center;font-size:12.5px;color:var(--ink3);line-height:1.55;background:#FCFAF4}
+
 /* ===== ✏️ 가계부 전체 글씨체 — 온글잎 류뚱체로 통일 ===== */
 html,body,body *{font-family:'KyoboHandwriting2019','Pretendard Variable',Pretendard,sans-serif !important}
 
