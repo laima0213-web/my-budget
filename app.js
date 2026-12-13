@@ -891,6 +891,19 @@
   }
 
   /* ---------- 요약 ---------- */
+  /* 💵 현금 지출 — 카드로 안 쓴 현금 지출(지출·할부·카드할인) 합계와 건수.
+     '결제수단별 청구액'의 현금 'billed'(Core.methodSummary: 지출·할부 사용액 + 할부·카드할인)와
+     같은 기준이라 카드 숫자와 내역 목록 합계가 1원까지 맞습니다. */
+  function cashTotals(ym) {
+    var sum = 0, cnt = 0;
+    Core.txOf(S, ym).forEach(function (t) {
+      if (!(t.kind === '지출' || t.kind === '할부' || t.kind === '카드할인')) return;
+      if ((t.method || '') !== '현금') return;
+      sum += Core.num(t.amount); cnt++;
+    });
+    return { sum: sum, cnt: cnt };
+  }
+
   function viewSummary() {
     var ym = ui.ym, st = Core.stats(S, ym), prev = Core.stats(S, Core.addMonths(ym, -1));
     var net = Core.latestNetWorth(S, ym);
@@ -910,9 +923,12 @@
       (st.installment ? '할부 ' + Core.money(st.installment) + ' 포함' : '지출 ' + Core.money(st.expense)) +
       (st.discount ? ' · 할인 ' + Core.signed(st.discount) : ''), '',
       { act: 'sum-real', go: '내역 ›', aria: esc(ym.slice(5, 7)) + '월 실질 지출 내역 보기' }));
-    out.push(kpi('', '이번 달 수지', Core.signedWon(st.balance), '전월 대비 ' + Core.signedWon(st.balance - prev.balance) +
-      (st.transfer ? ' · 이체 ' + Core.money(st.transfer) + '은 제외' : ''), '',
-      { act: 'sum-balance', go: '내역 ›', aria: esc(ym.slice(5, 7)) + '월 수지 내역 보기' }));
+    /* 💵 현금 지출 — 전에는 이 자리에 '이번 달 수지' 카드가 있었는데,
+       12-13 은혜님이 "이번달수지는 지워줘 / 대신 뭐넣지 거기.." 하시고 '현금 지출'을 고르셨어요. */
+    var cash = cashTotals(ym), prevCash = cashTotals(Core.addMonths(ym, -1));
+    out.push(kpi('', '현금 지출', Core.money(cash.sum),
+      '현금 ' + cash.cnt + '건' + (prevCash.sum ? ' · 전월 ' + Core.money(prevCash.sum) : ''), '',
+      { act: 'sum-cash', go: '내역 ›', aria: esc(ym.slice(5, 7)) + '월 현금 지출 내역 보기' }));
     out.push(kpi('sage', '결제 예정', Core.money(prepay.billed),
       prepay.prepay > 0 ? ('선결 ' + Core.money(prepay.prepay) + '원 빼고') : '선결제 0원 · 카드 사용액', '',
       { act: 'sum-prepay', go: '내역 ›', aria: esc(ym.slice(5, 7)) + '월 결제 예정 내역 보기' }));
@@ -3164,7 +3180,16 @@
       histPush();
       render();
     },
-    /* 요약 '이번 달 수지' 카드 → 거래 탭 · 내역 목록 · 이체만 뺀 전부 */
+    /* 요약 '현금 지출' 카드 → 거래 탭 · 내역 목록 · 현금으로 쓴 지출만.
+       '실질'(지출+할부+카드할인) + 결제수단 '현금' 이라 카드 숫자와 1원까지 같습니다. */
+    'sum-cash': function () {
+      histPush();                        /* 뒤로가기로 요약에 돌아올 수 있게 한 칸 쌓기 */
+      ui.tab = 'list'; ui.listView = 'list';
+      ui.fKind = '실질'; ui.fCat = ''; ui.fMethod = '현금'; ui.q = '';
+      ui.selDate = ''; ui.selWeek = null;
+      render();
+    },
+    /* 요약 '이번 달 수지' 카드 → 거래 탭 · 내역 목록 · 이체만 뺀 전부(카드는 없앴지만 필터는 남겨 둡니다) */
     'sum-balance': function () {
       ui.tab = 'list'; ui.listView = 'list';
       ui.fKind = '수지'; ui.fCat = ''; ui.fMethod = ''; ui.q = '';
