@@ -1942,6 +1942,64 @@
     return out.join('');
   }
 
+  /* 말일 고정비 묶음 거래를 고정비 목록과 맞춰 줍니다. (v36)
+     · 고정비를 고치거나 새로 넣고, 목록에서 지우면 이미 그 달 말일에 넣어 둔
+       '고정비 (N건)' 거래 1건의 금액·건수·fixedIds 를 다시 계산해 바로 반영합니다.
+     · 묶음 거래가 없으면 아무것도 하지 않습니다(아직 넣지 않은 달).
+     · 이 달에 따로 1건으로 들어가 있는 항목은 묶음에 또 더하지 않습니다(두 번 세지 않게).
+     · 담을 항목이 하나도 없으면(전부 지움·0원·기간 밖) 묶음 거래를 거래내역에서 뺍니다.
+     · 돌려주는 값: 바뀐 게 있으면 {n, amount, removed}, 아니면 null */
+  function syncBatchFixed(ym) {
+    ym = ym || ui.ym;
+    if (!S || !S.tx) return null;
+    var batch = null, i, j;
+    for (i = 0; i < S.tx.length; i++) {
+      var t = S.tx[i];
+      if (t && String(t.date || '').indexOf(ym) === 0 && t.fixedId === '__batch__') { batch = t; break; }
+    }
+    if (!batch) {
+      for (i = 0; i < S.tx.length; i++) {
+        var t2 = S.tx[i];
+        if (t2 && String(t2.date || '').indexOf(ym) === 0 && t2.fixedIds && t2.fixedIds.length) { batch = t2; break; }
+      }
+    }
+    if (!batch) return null;
+    /* 이 달에 따로 1건으로 들어가 있는 고정비(fixedId 가 붙은 다른 거래)는
+       묶음에 또 담지 않습니다 — 같은 돈을 두 번 세지 않게. */
+    var sep = {};
+    for (i = 0; i < S.tx.length; i++) {
+      var t3 = S.tx[i];
+      if (!t3 || t3 === batch || String(t3.date || '').indexOf(ym) !== 0) continue;
+      if (t3.fixedId && t3.fixedId !== '__batch__') sep[t3.fixedId] = 1;
+    }
+    var plan = Core.fixedPlan(S, ym);
+    var valid = plan.filter(function (p) {
+      if (p.ex || p.zero || p.beforeStart || p.afterEnd || !(p.amount > 0)) return false;
+      if (p.f.id && sep[p.f.id]) return false;
+      return !p.dupTx || p.dupTx === batch;
+    });
+    if (!valid.length) {
+      S.tx = S.tx.filter(function (x) { return x !== batch; });
+      return { n: 0, amount: 0, removed: true };
+    }
+    var sum = 0;
+    for (j = 0; j < valid.length; j++) sum += valid[j].amount;
+    var ids = valid.map(function (p) { return p.f.id; });
+    var oldIds = (batch.fixedIds || []).join(','), oldSum = Core.num(batch.amount), oldItem = batch.item || '';
+    batch.amount = sum;
+    batch.fixedIds = ids;
+    batch.item = '고정비 (' + valid.length + '건)';
+    batch.memo = '고정비 일괄 (' + valid.length + '건)';
+    if (oldIds === ids.join(',') && oldSum === sum && oldItem === batch.item) return null;
+    return { n: valid.length, amount: sum, removed: false };
+  }
+  /* 동기화 결과를 토스트에 덧붙일 짧은 문구 */
+  function syncNote(r) {
+    if (!r) return '';
+    if (r.removed) return ' · 말일 묶음은 뺐어요';
+    return ' · 말일 묶음 ' + r.n + '건 ' + Core.money(r.amount) + '원으로 맞췄어요';
+  }
+
   /* 고정비 순서 바꾸기 — 목록은 날짜(day)순으로 정렬해 보여 주므로, 화면에 보이는 순서에서
      같은 날짜 묶음 안의 바로 위/아래 항목과 S.fixed 배열 자리를 맞바꿉니다. (날짜가 다르면 움직이지 않음)
      save() 로 저장하면 클라우드에도 이 순서가 그대로 남아요.
@@ -3336,11 +3394,15 @@
     fixededit: function (id) { var f = S.fixed.find(function (x) { return x.id === id; }); if (f) openFixedSheet(f); },
     fixeddel: function (id) {
       var f = S.fixed.find(function (x) { return x.id === id; });
-      if (!f || !window.confirm('"' + f.item + '"을(를) 고정비 목록에서 완전히 지울까요?\n(이번 달 거래내역은 그대로 남고, 목록에서만 사라져요)')) return;
-      S.fixed = S.fixed.filter(function (x) { return x.id !== id; }); save(); toast('고정비 목록에서 지웠어요');
+      if (!f || !window.confirm('"' + f.item + '"을(를) 고정비 목록에서 완전히 지울까요?\n(이번 달 말일 고정비 묶음에 들어 있으면 그 묶음 금액에서도 빠져요)')) return;
+      S.fixed = S.fixed.filter(function (x) { return x.id !== id; });
+      var r = syncBatchFixed(ui.ym);
+      save(); toast('고정비 목록에서 지웠어요' + syncNote(r));
     },
     fixedclear: function () {
-      S.fixed = S.fixed.filter(function (f) { return !f.ex; }); save(); toast('예시 고정비를 지웠어요');
+      S.fixed = S.fixed.filter(function (f) { return !f.ex; });
+      var r = syncBatchFixed(ui.ym);
+      save(); toast('예시 고정비를 지웠어요' + syncNote(r));
     },
     /* 고정비 순서 바꾸기 — S.fixed 배열에서 바로 위/아래 항목과 자리를 맞바꿔 저장(클라우드에도 순서가 남습니다) */
     fixedup: function (id) { moveFixed(id, -1); },
@@ -3430,12 +3492,16 @@
       if (d.amort) rec.amort = d.amort;
       if (d.id) { var i = S.fixed.findIndex(function (x) { return x.id === d.id; }); if (i >= 0) S.fixed[i] = rec; }
       else S.fixed.push(rec);
-      save(); w.close(); toast('저장했어요');
+      /* 고정비를 고치거나 더하면 그 달 말일 묶음 거래 금액도 함께 맞춥니다 (v36) */
+      var sr = syncBatchFixed(ui.ym);
+      save(); w.close(); toast('저장했어요' + syncNote(sr));
     },
     xdel: function (v, el) {
       var w = el.closest('.sheetwrap'), d = w.state.d;
-      if (!window.confirm('이 고정비를 지울까요?')) return;
-      S.fixed = S.fixed.filter(function (x) { return x.id !== d.id; }); save(); w.close(); toast('지웠어요');
+      if (!window.confirm('이 고정비를 지울까요?\n(이번 달 말일 고정비 묶음에 들어 있으면 그 묶음 금액에서도 빠져요)')) return;
+      S.fixed = S.fixed.filter(function (x) { return x.id !== d.id; });
+      var sr = syncBatchFixed(ui.ym);
+      save(); w.close(); toast('지웠어요' + syncNote(sr));
     },
 
     /* PIN */
@@ -3541,7 +3607,7 @@
 
   /* 검산·확인용(테스트)에서 쓸 수 있게 */
   window.__budget = { get S() { return S; }, get ui() { return ui; }, act: ACT, Core: Core, sha256Hex: sha256Hex,
-    render: render, normalize: normalize, fromSeed: fromSeed, pinDigest: pinDigest, Cloud: Cloud,
+    render: render, normalize: normalize, fromSeed: fromSeed, pinDigest: pinDigest, Cloud: Cloud, syncBatchFixed: syncBatchFixed,
     showGate: showGate, hideGate: hideGate, showSplash: showSplash, hideSplash: hideSplash, emptyState: emptyState,
     views: { summary: viewSummary, list: viewList, trend: viewTrend, fixed: viewFixed, perf: viewPerf, settings: viewSettings, bars: svgBars,
       calendar: viewCalendar, txlist: viewTxList, weekBars: weekBars, calAmt: calAmt, haru: haruchiCard } };
