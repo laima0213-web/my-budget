@@ -894,7 +894,9 @@
   function viewSummary() {
     var ym = ui.ym, st = Core.stats(S, ym), prev = Core.stats(S, Core.addMonths(ym, -1));
     var net = Core.latestNetWorth(S, ym);
-    var target = Core.num(S.settings.targetRate);
+    /* 💳 결제 예정 — 이번 달 카드 사용액에서 선결제(실적 탭 체크 + 직접 입력)를 뺀 '앞으로 결제해야 할 금액'.
+       전에는 이 자리에 '저축률' 카드가 있었는데, 12-13 은혜님이 "저축률 빼고 선결제 빼고 결제해야 할 금액"으로 바꿔 달라고 하셔서 교체했습니다. */
+    var prepay = prepayTotals();
     var out = [];
 
     out.push(monthBar(ym));
@@ -911,11 +913,9 @@
     out.push(kpi('', '이번 달 수지', Core.signedWon(st.balance), '전월 대비 ' + Core.signedWon(st.balance - prev.balance) +
       (st.transfer ? ' · 이체 ' + Core.money(st.transfer) + '은 제외' : ''), '',
       { act: 'sum-balance', go: '내역 ›', aria: esc(ym.slice(5, 7)) + '월 수지 내역 보기' }));
-    out.push(kpi('sage', '저축률',
-      st.saveRate === null ? '—' : Core.pct(st.saveRate, 0),
-      '목표 ' + Core.pct(target, 0) + ' ',
-      st.saveRate === null ? '<span class="badge n">수입 0원</span>' :
-        (st.saveRate >= target ? '<span class="badge ok">달성</span>' : '<span class="badge no">미달</span>')));
+    out.push(kpi('sage', '결제 예정', Core.money(prepay.billed),
+      prepay.prepay > 0 ? ('선결 ' + Core.money(prepay.prepay) + '원 빼고') : '선결제 0원 · 카드 사용액', '',
+      { act: 'sum-prepay', go: '내역 ›', aria: esc(ym.slice(5, 7)) + '월 결제 예정 내역 보기' }));
     out.push(kpi('wide blue', '순자산', net ? Core.money(net.net) : '—',
       net ? (net.ym === ym ? '이번 달 자산추이 기준' : net.ym + ' 기준(자산추이)') +
         (net.delta === null ? '' : ' · 전월 대비 ' + Core.signedWon(net.delta))
@@ -1679,11 +1679,19 @@
       });
     }
     /* '실질'(지출+할부+카드할인) · '수지'(이체만 빼고 전부)는 여러 구분을 한 번에 보는 필터입니다.
-       요약의 '실질 지출'·'이번 달 수지' 카드를 누르면 이 필터로 내역이 열려요. */
+       '결제예정'은 이번 달 카드 거래 중 아직 선결제 체크를 안 한 것만 골라 '앞으로 결제할 금액'과 맞춥니다.
+       (현금·상품권·포인트·계좌·이체는 카드 실적·결제 예정 계산에서 빼므로 여기서도 뺍니다) */
+    var ppMode = ui.fKind === '결제예정';
     if (ui.fKind) {
-      var preset = KIND_PRESET[ui.fKind];
-      list = preset ? list.filter(function (t) { return preset.indexOf(t.kind) >= 0; })
-                    : list.filter(function (t) { return t.kind === ui.fKind; });
+      if (ppMode) {
+        list = list.filter(function (t) {
+          return (t.kind === '지출' || t.kind === '할부') && t.method && !PERF_NOCARD.test(t.method) && !t.prepaid;
+        });
+      } else {
+        var preset = KIND_PRESET[ui.fKind];
+        list = preset ? list.filter(function (t) { return preset.indexOf(t.kind) >= 0; })
+                      : list.filter(function (t) { return t.kind === ui.fKind; });
+      }
     }
     if (ui.fCat) list = list.filter(function (t) { return t.cat === ui.fCat; });
     if (ui.fMethod) list = list.filter(function (t) { return t.method === ui.fMethod; });
@@ -1692,9 +1700,10 @@
     var iss = Core.issues(S, ym), issMap = {};
     iss.forEach(function (i) { issMap[i.id] = i.reasons; });
     out.push('<div class="searchbar"><input id="q" type="search" inputmode="search" placeholder="🔍 항목·분류·메모·금액 검색" value="' + esc(ui.q) + '" data-act="q"></div>');
-    /* 평소 칩은 그대로 두고, '실질'·'수지'로 열렸을 때만 그 칩을 맨 앞에 세워 무엇을 보고 있는지 알게 합니다 */
+    /* 평소 칩은 그대로 두고, '실질'·'수지'·'결제예정'으로 열렸을 때만 그 칩을 맨 앞에 세워 무엇을 보고 있는지 알게 합니다 */
     var kindChips = ['', '지출', '수입', '이체', '카드할인', '할부'];
     if (ui.fKind && KIND_PRESET[ui.fKind]) kindChips.unshift(ui.fKind);
+    if (ppMode) kindChips.unshift('결제예정');
     out.push('<div class="filters">' + kindChips.map(function (k) {
       return '<button class="chip' + (ui.fKind === k ? ' on' : '') + '" data-act="fkind" data-v="' + k + '">' + (k || '전체') + '</button>';
     }).join('') + '</div>');
@@ -1709,17 +1718,39 @@
       (ui.fCat || ui.fMethod || ui.fKind || ui.q ? '<button class="chip mini" data-act="fclear">필터 지우기</button>' : '') +
       '</div>');
 
+    /* 💳 결제 예정 내역 — 위에 카드별 '사용 · 선결 · 남은 결제'를 먼저 보여 줘서
+       어떤 카드에서 얼마가 왜 빠졌는지 한눈에 확인하게 합니다 (선결제 금액은 실적 탭에서 고칠 수 있어요) */
+    if (ppMode) {
+      var pt = prepayTotals();
+      var ppRows = pt.rows.map(function (r) {
+        return '<div class="pp-row"><div class="pp-l1"><span class="pp-nm">' + esc(r.label) + '</span>' +
+          '<span class="pp-am num">' + Core.money(r.billed) + '원</span></div>' +
+          '<div class="pp-l2 num">사용 ' + Core.money(r.spend) + ' · 선결 ' + Core.money(r.prepay) + '</div></div>';
+      }).join('');
+      out.push('<div class="card ppbox"><h2>' + ic('card', 15) + ' 카드별 결제 예정 <span class="sub">' + esc(ym.slice(5, 7)) + '월 · 선결제 빼고</span></h2>' +
+        (ppRows ? '<div class="pp-list">' + ppRows + '</div>' : '<div class="empty">이 달 카드 결제가 없어요</div>') +
+        '<div class="pp-total"><span class="num">카드 사용 ' + Core.money(pt.spend) + ' − 선결 ' + Core.money(pt.prepay) + '</span>' +
+        '<b class="num">남은 결제 ' + Core.money(pt.billed) + '원</b></div>' +
+        (pt.prepay > 0 ? '<p class="pp-note">선결 = 실적 탭에서 <b>선결 ✓</b>한 거래 + 직접 입력한 금액. 직접 입력한 금액은 거래 한 건씩이 아니라 카드 금액에서 한 번에 빼요.</p>' : '') +
+        '</div>');
+    }
+
     if (iss.length) {
       out.push('<div class="card" style="border-color:#F0DDB6;background:#FEF9EE"><h2 style="color:#7D5A15">' + ic('tag', 15) + ' 점검할 줄 ' + iss.length + '개</h2>' +
         '<p class="hint" style="margin:0">설정에 없는 분류·결제수단이거나 분류가 비어 있어요. 줄을 눌러 고칠 수 있어요.</p></div>');
     }
 
+    var listSum = 0;
+    list.forEach(function (t) { if (t.kind === '지출' || t.kind === '할부') listSum += Core.num(t.amount); });
     out.push('<div class="card" style="padding:10px 12px"><div class="l1" style="display:flex;align-items:baseline;gap:6px">' +
-      '<b style="font-size:13px">' + esc(ym.slice(5, 7)) + '월 ' + list.length + '건</b>' +
-      '<span class="muted tiny" style="margin-left:auto">수입 ' + Core.money(Core.stats(S, ym).income) + ' · 실질지출 ' + Core.money(Core.stats(S, ym).real) + '</span></div></div>');
+      '<b style="font-size:13px">' + esc(ym.slice(5, 7)) + '월 ' + (ppMode ? '결제할 거래 ' : '') + list.length + '건</b>' +
+      '<span class="muted tiny" style="margin-left:auto">' + (ppMode
+        ? '선결제 빼고 ' + Core.money(listSum) + '원'
+        : '수입 ' + Core.money(Core.stats(S, ym).income) + ' · 실질지출 ' + Core.money(Core.stats(S, ym).real)) + '</span></div></div>');
 
     if (!list.length) {
-      out.push('<div class="card"><div class="empty">' + (all.length ? '조건에 맞는 거래가 없어요' : '이 달 거래가 없어요.<br>아래 ＋ 로 첫 거래를 적어 보세요') + '</div></div>');
+      out.push('<div class="card"><div class="empty">' + (ppMode ? '이 달에 선결제 안 한 카드 거래가 없어요' :
+        (all.length ? '조건에 맞는 거래가 없어요' : '이 달 거래가 없어요.<br>아래 ＋ 로 첫 거래를 적어 보세요')) + '</div></div>');
       return out.join('');
     }
 
@@ -2126,6 +2157,19 @@
       rows.push(row);
     });
     return { ym: ym, rows: rows, total: total, freeTotal: freeTotal, mission: mission, goalRows: goalRows, firstGoal: firstGoal };
+  }
+
+  /* 💳 요약 '결제 예정' — 카드마다(현금·상품권·포인트·계좌·이체 제외) 이번 달 사용액에서
+     선결제(실적 탭에서 체크한 거래 + 직접 입력한 금액)를 뺀 '앞으로 결제해야 할 금액'을 모았습니다.
+     · 한 카드에서 선결제가 사용액보다 커도 그 카드만 0원으로 막고 다른 카드로 넘기지 않습니다. */
+  function prepayTotals() {
+    var rows = [], spend = 0, prepay = 0, billed = 0;
+    perfData().rows.forEach(function (r) {
+      if (!(r.spend > 0 || r.prepay > 0)) return;
+      rows.push(r);
+      spend += r.spend; prepay += r.prepay; billed += r.billed;
+    });
+    return { rows: rows, spend: spend, prepay: prepay, billed: billed };
   }
 
   function perfImgSrc(key) { return (S.cardImgs && S.cardImgs[key]) || ''; }
@@ -3110,6 +3154,14 @@
     'sum-balance': function () {
       ui.tab = 'list'; ui.listView = 'list';
       ui.fKind = '수지'; ui.fCat = ''; ui.fMethod = ''; ui.q = '';
+      ui.selDate = ''; ui.selWeek = null;
+      histPush();
+      render();
+    },
+    /* 요약 '결제 예정' 카드 → 거래 탭 · 내역 목록 · 선결제 안 된 카드 거래만 */
+    'sum-prepay': function () {
+      ui.tab = 'list'; ui.listView = 'list';
+      ui.fKind = '결제예정'; ui.fCat = ''; ui.fMethod = ''; ui.q = '';
       ui.selDate = ''; ui.selWeek = null;
       histPush();
       render();
