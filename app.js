@@ -189,6 +189,22 @@
       bc: { goal: 0, alias: '비씨카드' }
     };
   }
+  /* 체크카드 혜택 메모 — 실적 탭 맨 아래 카드의 기본값. 은혜님은 체크카드 지출을 가계부에 '현금'으로 적으므로
+     결제수단·실적 계산과는 무관한 메모입니다. 공개 저장소이므로 카드명과 혜택 내용만 두고 카드번호·실명은 넣지 않습니다. */
+  function defaultCardNotes() {
+    return [
+      { name: '롯데 국민행복카드 (체크)', reach: '전월 30만', benefits: [
+        '학원 10만 원 이상 결제하면 1만 원 체크할인',
+        '병원·약국 5% 할인 (월 2회)',
+        '지하철·버스·택시 10% 할인'
+      ] },
+      { name: '카카오뱅크 체크카드', reach: '전월 30만', benefits: [
+        'GS편의점 5,000원 결제하면 100원 캐시백',
+        '컴포즈커피·빽다방 2,000원 결제하면 100원 캐시백',
+        '평일 0.2% · 주말·공휴일 0.4% 캐시백'
+      ] }
+    ];
+  }
   function emptyState() {
     return {
       v: 1,
@@ -255,6 +271,20 @@
       if (Object.keys(keep).length) pre[m] = keep;
     });
     out.settings.cardPrepay = pre;
+    /* 체크카드 혜택 메모: 저장된 값이 없거나 비어 있으면 기본 2종을 보여 줍니다(수정해 저장했을 때만 DB에 남아요) */
+    var rawNotes = arrOf(out.settings.cardNotes), notes = [];
+    rawNotes.forEach(function (c) {
+      if (!c || typeof c !== 'object') return;
+      var name = String(c.name || '').trim();
+      var bens = Array.isArray(c.benefits) ? c.benefits : String(c.benefits || '').split('\n');
+      bens = bens.map(function (s) {
+        return String(s == null ? '' : s).replace(/^\s*[·•\-*]\s*/, '').trim();
+      }).filter(Boolean);
+      if (!name && !bens.length) return;
+      notes.push({ name: name, reach: String(c.reach || '').trim(), benefits: bens });
+    });
+    if (notes.length) out.settings.cardNotes = notes;
+    else delete out.settings.cardNotes;
     /* 카드 그림은 개인 DB(ledgers/<uid>/cardImgs)에서만 옵니다. S 를 통째로 저장해도 잃지 않게 여기서 보관합니다. */
     out.cardImgs = (out.cardImgs && typeof out.cardImgs === 'object') ? out.cardImgs : {};
     out.tx = arrOf(out.tx).map(function (t) {
@@ -1805,6 +1835,33 @@
     return window.CardArt ? window.CardArt.avatar('#FDE7EC', '#FFFCF6', ear || 'round') : '';
   }
 
+  /* 체크카드 혜택 메모 — 저장된 값이 없으면 기본 2종. 기본값은 복시해서 돌려줍니다 */
+  function cardNotesList() {
+    var raw = (S.settings && S.settings.cardNotes) || [];
+    var src = raw.length ? raw : defaultCardNotes();
+    return src.map(function (c) {
+      return { name: c.name || '', reach: c.reach || '', benefits: (c.benefits || []).slice() };
+    });
+  }
+
+  function perfMemoHtml() {
+    var notes = cardNotesList();
+    var rows = notes.map(function (c) {
+      var bens = c.benefits.length
+        ? '<ul class="pf-memobens">' + c.benefits.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>'
+        : '<div class="pf-memoempty">혜택을 적어 두면 여기에 보여요</div>';
+      return '<div class="pf-memocard"><div class="pf-memorow">' +
+        '<span class="pf-memoname">' + esc(c.name || '이름 없는 카드') + '</span>' +
+        (c.reach ? '<span class="pf-memoreach">' + esc(c.reach) + '</span>' : '') +
+        '</div>' + bens + '</div>';
+    }).join('');
+    return '<div class="box pf-memo">' +
+      '<div class="pf-memohd"><h3>💳 체크카드 혜택 메모</h3>' +
+      '<button class="pf-memoedit" data-act="cardnotes" aria-label="체크카드 혜택 메모 수정">✎ 수정</button></div>' +
+      (rows ? '<div class="pf-memolist">' + rows + '</div>' : '<div class="pf-memoempty">메모한 카드가 아직 없어요</div>') +
+      '</div>';
+  }
+
   function perfHeader() {
     return '<div class="box pf-hdr">' +
       '<div class="pf-av">' + perfFace('hdr', 'round') + '</div>' +
@@ -1887,7 +1944,10 @@
       out.push(perfCardHtml(r));
     });
     if (!shown) out.push('<div class="pf-empty">이번 달 카드 사용 내역이 아직 없어요.<br>거래 탭에서 카드로 적으면 여기에 자동으로 모여요</div>');
-    out.push('</div></div>');
+    out.push('</div>');
+    /* 맨 아래: 체크카드 혜택 메모 (가계부 금액과는 무관한 메모) */
+    out.push(perfMemoHtml());
+    out.push('</div>');
     return out.join('');
   }
 
@@ -1973,6 +2033,46 @@
     }).join('');
     html += '<div class="btnrow"><button class="btn ghost" data-close="1">취소</button><button class="btn" data-act="perfsave">저장</button></div>';
     sheet('카드실적 설정', html);
+  }
+
+  /* 체크카드 혜택 메모 수정 시트 — '저장'했을 때만 S.settings.cardNotes 에 남고, 비우면 기본 2종으로 돌아갑니다 */
+  function openCardNotesSheet() {
+    var w = sheet('체크카드 혜택 메모',
+      '<p class="hint" style="margin-top:0">카드 이름·전월 실적 배지·혜택을 적어 두면 실적 탭 맨 아래에 보여요. 혜택은 한 줄에 하나씩 적어 주세요.</p>' +
+      '<div class="cn-rows"></div>' +
+      '<div class="btnrow"><button class="btn ghost sm" data-act="cnadd">＋ 카드 추가</button></div>' +
+      '<div class="btnrow" style="margin-top:14px"><button class="btn ghost" data-close="1">취소</button><button class="btn" data-act="cnsave">저장</button></div>');
+    w.cardNotes = cardNotesList();
+    drawCardNotes(w);
+    return w;
+  }
+
+  function drawCardNotes(w) {
+    var notes = w.cardNotes || [];
+    var html = notes.length ? notes.map(function (c, i) {
+      return '<div class="cn-row" data-i="' + i + '">' +
+        '<div class="cn-hd"><span class="cn-no">카드 ' + (i + 1) + '</span>' +
+        '<button class="cn-del" data-act="cndel" data-v="' + i + '">✕ 지우기</button></div>' +
+        '<div class="field"><label>카드 이름</label><input type="text" class="cnName" value="' + esc(c.name) + '" placeholder="예: 롯데 국민행복카드 (체크)"></div>' +
+        '<div class="field"><label>전월 실적 배지</label><input type="text" class="cnReach" value="' + esc(c.reach) + '" placeholder="예: 전월 30만 · 비우면 배지 없음"></div>' +
+        '<div class="field"><label>혜택 (한 줄에 하나)</label><textarea class="cnBen" rows="4" placeholder="예: 학원 10만 원 이상 결제하면 1만 원 체크할인">' + esc(c.benefits.join('\n')) + '</textarea></div>' +
+        '</div>';
+    }).join('') : '<div class="cn-empty">카드가 없어요. 아래 <b>＋ 카드 추가</b>로 넣어 주세요.<br>저장하지 않고 닫으면 그대로예요.</div>';
+    var box = $('.cn-rows', w.body);
+    if (box) box.innerHTML = html;
+  }
+
+  function readCardNotes(w) {
+    var list = [];
+    $$('.cn-row', w.body).forEach(function (row) {
+      var name = String(($('.cnName', row) || {}).value || '').trim();
+      var reach = String(($('.cnReach', row) || {}).value || '').trim();
+      var bens = String(($('.cnBen', row) || {}).value || '').split('\n')
+        .map(function (s) { return s.replace(/^\s*[·•\-*]\s*/, '').trim(); }).filter(Boolean);
+      if (!name && !bens.length) return;
+      list.push({ name: name, reach: reach, benefits: bens });
+    });
+    return list;
   }
 
   /* ---------- 설정 ---------- */
@@ -2773,6 +2873,31 @@
       render();
     },
     perfsettings: function () { openPerfSettings(); },
+    /* 체크카드 혜택 메모 */
+    cardnotes: function () { openCardNotesSheet(); },
+    cnadd: function (v, el) {
+      var w = el.closest('.sheetwrap'), list = readCardNotes(w);
+      list.push({ name: '', reach: '', benefits: [] });
+      w.cardNotes = list;
+      drawCardNotes(w);
+      var ins = $$('.cnName', w.body);
+      if (ins.length) ins[ins.length - 1].focus();
+    },
+    cndel: function (v, el) {
+      var w = el.closest('.sheetwrap'), list = readCardNotes(w);
+      list.splice(parseInt(v, 10) || 0, 1);
+      w.cardNotes = list;
+      drawCardNotes(w);
+    },
+    cnsave: function (v, el) {
+      var w = el.closest('.sheetwrap'), list = readCardNotes(w);
+      if (list.length) S.settings.cardNotes = list;
+      else delete S.settings.cardNotes;
+      save({ render: false });
+      w.close();
+      renderKeep();
+      toast(list.length ? '체크카드 혜택 메모를 저장했어요' : '카드가 없어 기본 메모로 돌아갔어요');
+    },
     perfsave: function (v, el) {
       var w = el.closest('.sheetwrap'), goals = {};
       $$('.cgGoal', w).forEach(function (inp) {

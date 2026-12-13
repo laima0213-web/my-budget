@@ -773,6 +773,30 @@ body.perf-mode header.top{background:linear-gradient(180deg,#FCF1F4F5 70%,#FCF1F
 
 .pf-empty{grid-column:1/-1;text-align:center;color:#7C6E6B;font-size:12.5px;padding:22px 10px;line-height:1.55;border:2px dashed #EAD6DE;border-radius:16px;background:#FFF9FB}
 
+/* 맨 아래 체크카드 혜택 메모 — 글자는 읽기 쉽게, 테두리만 얇게 둔 어른스러운 목록 카드 */
+.pf-memo{padding:13px 14px 14px;margin-top:12px}
+.pf-memohd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.pf-memohd h3{margin:0;font-size:14.5px;font-weight:700;letter-spacing:-.3px;line-height:1.3}
+.pf-memoedit{background:#FFF6F9;border:1.5px solid #EFB9C9;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:700;color:#A94F6C;line-height:1.3;flex:0 0 auto;white-space:nowrap}
+.pf-memoedit:active{transform:scale(.96)}
+.pf-memolist{display:flex;flex-direction:column;gap:8px}
+.pf-memocard{border:1.5px solid #F3E1E7;border-radius:13px;background:#FFFCFD;padding:9px 11px 10px}
+.pf-memorow{display:flex;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap}
+.pf-memoname{font-size:13px;font-weight:700;letter-spacing:-.3px;color:#2E2422;min-width:0;word-break:keep-all;line-height:1.35}
+.pf-memoreach{background:#FDEFF4;border:1px solid #EFC9D6;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:700;color:#A94F6C;white-space:nowrap;flex:0 0 auto;line-height:1.5}
+.pf-memobens{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
+.pf-memobens li{position:relative;padding-left:10px;font-size:11.5px;line-height:1.48;color:#5B4E4B;word-break:keep-all}
+.pf-memobens li::before{content:'';position:absolute;left:2px;top:.62em;width:3px;height:3px;border-radius:50%;background:#D48CA6}
+.pf-memoempty{font-size:11.5px;color:#7C6E6B;line-height:1.5;word-break:keep-all}
+
+/* 혜택 메모 수정 시트 */
+.cn-row{border:1px solid var(--line);border-radius:14px;padding:10px 11px 2px;margin-bottom:10px;background:#fff}
+.cn-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.cn-no{font-size:11.5px;font-weight:800;color:var(--ink2)}
+.cn-del{font-size:11.5px;font-weight:700;color:#96483A;background:#FBEDE9;border:1px solid #F0D5CD;border-radius:999px;padding:3px 9px;line-height:1.3;flex:0 0 auto}
+.cn-del:active{transform:scale(.96)}
+.cn-empty{border:1.5px dashed #EAD6DE;border-radius:14px;padding:16px 10px;text-align:center;font-size:12.5px;color:#7C6E6B;line-height:1.55;background:#FFF9FB}
+
 /* 카드 자세히 — 이번 달 거래 · 선결제 관리 */
 .pf-dhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .pf-back{background:#fff;border:2px solid #2E2422;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700;line-height:1.3}
