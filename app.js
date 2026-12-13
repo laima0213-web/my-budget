@@ -302,6 +302,10 @@
       /* 실적 탭에서 켠 '선결 ✓'와 고정비에서 넣은 표시는 거래를 고쳐도 잃지 않습니다 */
       if (t.prepaid) r.prepaid = true;
       if (t.fixedId) r.fixedId = t.fixedId;
+      /* 고정비 일괄 넣기 1건이 어떤 항목들을 묶었는지도 저장·동기화에서 잃지 않습니다
+         (Firebase 가 배열을 객체 모양으로 돌려줘도 배열로 받아들입니다) */
+      var fids = arrOf(t.fixedIds).map(function (x) { return (x == null) ? '' : String(x); }).filter(Boolean);
+      if (fids.length) r.fixedIds = fids;
       return r;
     });
     out.fixed = arrOf(out.fixed).map(function (f) {
@@ -1871,19 +1875,23 @@
   function viewFixed() {
     var plan = sortFixedPlan(Core.fixedPlan(S, ui.ym)), out = [];
     var sumF = 0, exN = 0, dupN = 0, addN = 0, zeroN = 0, zeroNo = 0, offN = 0;
+    var dupTx = [], batchTx = null;
     plan.forEach(function (p) {
       if (p.ex) { exN++; return; }
       if (p.beforeStart || p.afterEnd) { offN++; return; }   /* 이 달에는 나가지 않는 고정비 — 합계·넣기에서 뺌 */
       sumF += p.amount;
-      if (p.zero) { if (p.dupTx) zeroN++; else zeroNo++; return; }
-      if (p.dup) dupN++; else addN++;
+      if (p.zero) { if (p.dupTx) { zeroN++; if (dupTx.indexOf(p.dupTx) < 0) dupTx.push(p.dupTx); } else zeroNo++; return; }
+      if (p.dup) { dupN++; if (p.dupTx && dupTx.indexOf(p.dupTx) < 0) dupTx.push(p.dupTx); } else addN++;
     });
-    var mm = ui.ym.slice(5, 7), rmN = dupN + zeroN;
+    /* 일괄 넣기는 1건이 여러 항목을 담으므로 버튼에는 '거래 건수'로 적습니다 */
+    dupTx.forEach(function (t) { if (t && t.fixedIds && t.fixedIds.length && !batchTx) batchTx = t; });
+    var mm = ui.ym.slice(5, 7), rmN = dupN + zeroN, rmTxN = dupTx.length;
+    var rmLabel = (batchTx && rmTxN === 1) ? esc(mm) + '월 고정비 묶음 빼기' : esc(mm) + '월에서 ' + Math.max(1, rmTxN) + '건 빼기';
     out.push('<div class="card"><h2>' + ic('repeat', 15) + ' 고정비 <span class="sub">매달 반복되는 항목</span></h2>' +
-      '<p class="hint" style="margin-top:0">한 번 적어 두면 매달 <b>이번 달 거래내역에 넣기</b> 한 번으로 입력이 끝나요. 잘못 들어간 달은 <b>빼기</b>로 이번 달 거래내역에서만 되돌리고, 고정비 목록에는 그대로 남겨 둘 수 있어요.</p>' +
+      '<p class="hint" style="margin-top:0">한 번 적어 두면 매달 <b>이번 달 거래내역에 넣기</b> 한 번으로 입력이 끝나요. 넣으면 그 달 <b>말일 날짜에 1건</b>으로 묶여 들어가고, 잘못 들어간 달은 <b>빼기</b>로 이번 달 거래내역에서만 되돌리고 고정비 목록에는 그대로 남겨 둘 수 있어요.</p>' +
       '<div class="btnline"><button class="btn ghost sm" data-act="fixednew">＋ 고정비 추가</button>' +
       (addN ? '<button class="btn sm" data-act="fixedapply">' + ic('download', 14) + ' ' + esc(mm) + '월에 ' + addN + '건 넣기</button>' : '') +
-      (rmN ? '<button class="btn danger-ghost sm" data-act="fixedunapply">' + ic('upload', 14) + ' ' + esc(mm) + '월에서 ' + rmN + '건 빼기</button>' : '') +
+      (rmN ? '<button class="btn danger-ghost sm" data-act="fixedunapply">' + ic('upload', 14) + ' ' + rmLabel + '</button>' : '') +
       (exN ? '<button class="btn ghost sm" data-act="fixedclear">예시 ' + exN + '개 지우기</button>' : '') +
       '</div></div>');
 
@@ -1926,6 +1934,7 @@
         '<button class="fbtn del" data-act="fixeddel" data-v="' + esc(f.id) + '" aria-label="고정비 목록에서 삭제">✕</button></div></div>');
     });
     out.push('</div>');
+    if (batchTx) out.push('<p class="hint">' + esc(mm) + '월 고정비 ' + batchTx.fixedIds.length + '건(' + Core.money(Math.abs(Core.num(batchTx.amount))) + '원)은 ' + esc(String(batchTx.date).slice(8, 10)) + '일 날짜의 <b>' + esc(batchTx.item || '고정비') + '</b> 거래 1건으로 묶여 있어요.</p>');
     if (dupN) out.push('<p class="hint">이번 달에 이미 들어간 ' + dupN + '건은 다시 넣지 않고, 위의 <b>' + esc(mm) + '월에서 빼기</b>나 줄별 <b>빼기</b>로 이번 달 거래내역에서만 뺄 수 있어요.</p>');
     if (offN) out.push('<p class="hint">시작 전이거나 상환 끝난 ' + offN + '건은 이 달 합계와 넣기에서 빠져 있어요.</p>');
     if (zeroNo) out.push('<p class="hint">금액이 비어 있는 고정비 ' + zeroNo + '건은 넣기·빼기 계산에서 빠져 있어요. 금액을 적으면 함께 계산돼요.</p>');
@@ -3354,39 +3363,55 @@
       var mm = ui.ym.slice(5, 7), p = null;
       Core.fixedPlan(S, ui.ym).forEach(function (x) { if (x.f.id === id) p = x; });
       if (!p || !p.dupTx) { toast('이번 달에 들어간 항목이 아니에요'); return; }
-      var msg = p.zero
-        ? '"' + p.f.item + '"의 0원 거래를 ' + mm + '월 거래내역에서 뺄까요?'
-        : '"' + p.f.item + '"을(를) ' + mm + '월 거래내역에서 뺄까요?\n(고정비 목록에는 그대로 남아요)';
+      var t = p.dupTx, msg;
+      if (t.fixedIds && t.fixedIds.length) {
+        /* 일괄 묶음 1건에 들어 있는 항목 — 줄에서 빼면 묶음 전체가 빠지므로 미리 알립니다 */
+        msg = '이 항목은 ' + mm + '월 고정비 묶음 거래에 들어 있어요.\n묶음 1건(' + t.fixedIds.length + '항목, ' + Core.money(Math.abs(Core.num(t.amount))) + '원)을 ' + mm + '월 거래내역에서 뺄까요?\n(묶인 고정비 ' + t.fixedIds.length + '건이 모두 이번 달 아직으로 돌아가요)';
+      } else if (p.zero) {
+        msg = '"' + p.f.item + '"의 0원 거래를 ' + mm + '월 거래내역에서 뺄까요?';
+      } else {
+        msg = '"' + p.f.item + '"을(를) ' + mm + '월 거래내역에서 뺄까요?\n(고정비 목록에는 그대로 남아요)';
+      }
       if (!window.confirm(msg)) return;
-      var t = p.dupTx;
       S.tx = S.tx.filter(function (x) { return x !== t; });
       save(); toast('1건을 ' + mm + '월에서 뺐어요');
     },
     fixedapply: function () {
       var plan = Core.fixedPlan(S, ui.ym);
-      var adds = plan.filter(function (p) { return !p.ex && !p.zero && !p.dup; });
+      var adds = plan.filter(function (p) { return !p.ex && !p.zero && !p.dup && !p.beforeStart && !p.afterEnd; });
       var dups = plan.filter(function (p) { return !p.ex && p.dup; }).length;
       var zeros = plan.filter(function (p) { return !p.ex && p.zero; }).length;
       if (!adds.length) { toast(dups ? '이번 달엔 이미 다 넣었어요' : '넣을 고정비가 없어요'); return; }
       var sum = adds.reduce(function (s, p) { return s + p.amount; }, 0);
-      if (!window.confirm(ui.ym + ' 거래내역에 ' + adds.length + '건(' + Core.money(sum) + '원)을 넣을까요?' +
+      var dim = Core.daysInMonth(ui.ym);
+      if (!window.confirm(ui.ym + ' 말일(' + dim + '일)에 고정비 ' + adds.length + '건(총 ' + Core.money(sum) + '원)을 1건으로 묶어 넣을까요?' +
         (dups ? '\n이미 넣은 ' + dups + '건은 건너뜁니다.' : '') +
         (zeros ? '\n금액이 비어 있는 ' + zeros + '건은 빼고 넣어요.' : ''))) return;
-      var dim = Core.daysInMonth(ui.ym);
-      adds.forEach(function (p) {
-        var f = p.f, day = Math.min(dim, Math.max(1, parseInt(f.day, 10) || 1));
-        S.tx.push({ id: uid(), fixedId: f.id, date: ui.ym + '-' + (day < 10 ? '0' + day : day), kind: '지출', cat: f.cat,
-          item: f.item, amount: p.amount, method: f.method, memo: fixedMemo(p) });
+      /* 말일 1건으로 묶기 — fixedId 는 truthy('__batch__')로 두어 고정비 제외 판정(하루치·무지출)이 그대로 돌고,
+         어떤 항목들이 묶였는지는 fixedIds 로 남깁니다. 결제수단은 '현금'이라 카드 청구액에 섞이지 않아요. */
+      S.tx.push({
+        id: uid(), fixedId: '__batch__', fixedIds: adds.map(function (p) { return p.f.id; }),
+        date: ui.ym + '-' + (dim < 10 ? '0' + dim : dim),
+        kind: '지출', cat: '고정비', item: '고정비 (' + adds.length + '건)', amount: sum,
+        method: '현금', memo: '고정비 일괄 (' + adds.length + '건)'
       });
-      save(); toast(adds.length + '건을 넣었어요');
+      save(); toast('고정비 ' + adds.length + '건(' + Core.money(sum) + '원)을 ' + dim + '일 1건으로 넣었어요');
     },
     fixedunapply: function () {
       var plan = Core.fixedPlan(S, ui.ym), mm = ui.ym.slice(5, 7);
       var dups = plan.filter(function (p) { return !p.ex && p.dupTx; });
       if (!dups.length) { toast('이번 달에서 뺄 고정비가 없어요'); return; }
-      var sum = dups.reduce(function (s, p) { return s + p.amount; }, 0);
-      if (!window.confirm(ui.ym + ' 거래내역에서 이번 달에 들어간 고정비 ' + dups.length + '건(' + Core.money(sum) + '원)을 뺄까요?\n(고정비 목록은 남고 이번 달 거래내역에서만 빠져요)')) return;
-      var set = dups.map(function (p) { return p.dupTx; });
+      /* 여러 항목이 같은 묶음 1건을 가리키므로 거래는 한 번만 담습니다 */
+      var set = [], batchItems = 0, nBatch = 0;
+      dups.forEach(function (p) {
+        if (set.indexOf(p.dupTx) >= 0) return;
+        set.push(p.dupTx);
+        if (p.dupTx.fixedIds && p.dupTx.fixedIds.length) { batchItems += p.dupTx.fixedIds.length; nBatch++; }
+      });
+      var sum = set.reduce(function (s, t) { return s + Math.abs(Core.num(t.amount)); }, 0);
+      var what = (nBatch && !(set.length - nBatch)) ? '고정비 묶음 ' + nBatch + '건(' + batchItems + '항목, ' + Core.money(sum) + '원)'
+        : '이번 달에 들어간 고정비 ' + set.length + '건(' + Core.money(sum) + '원)';
+      if (!window.confirm(ui.ym + ' 거래내역에서 ' + what + '을 뺄까요?\n(고정비 목록은 남고 이번 달 거래내역에서만 빠져요)')) return;
       var before = S.tx.length;
       S.tx = S.tx.filter(function (t) { return set.indexOf(t) < 0; });
       save(); toast((before - S.tx.length) + '건을 ' + mm + '월에서 뺐어요');
