@@ -1682,6 +1682,8 @@
        '결제예정'은 이번 달 카드 거래 중 아직 선결제 체크를 안 한 것만 골라 '앞으로 결제할 금액'과 맞춥니다.
        (현금·상품권·포인트·계좌·이체는 카드 실적·결제 예정 계산에서 빼므로 여기서도 뺍니다) */
     var ppMode = ui.fKind === '결제예정';
+    /* 결제수단 필터가 카드인지 — 현금·상품권 같은 결제수단에 '…로 선결제 안 한 거래가 없어요'를 붙이지 않으려고 */
+    var ppFilterIsCard = !!(ppMode && ui.fMethod && perfDefs().some(function (d) { return d.method === ui.fMethod; }));
     if (ui.fKind) {
       if (ppMode) {
         list = list.filter(function (t) {
@@ -1723,15 +1725,25 @@
        어떤 카드에서 얼마가 왜 빠졌는지 한눈에 확인하게 합니다 (선결제 금액은 실적 탭에서 고칠 수 있어요) */
     if (ppMode) {
       var pt = prepayTotals();
+      /* 카드 행 자체를 누를 수 있게(button) — 누르면 그 카드로 쓴 내역만 아래 목록에 걸러 보입니다.
+         지금 걸러 보고 있는 카드는 .on + '▾ 선택됨'으로 또렷이 표시하고, 다시 누르면 전체 카드로 돌아갑니다. */
       var ppRows = pt.rows.map(function (r) {
-        return '<div class="pp-row"><div class="pp-l1"><span class="pp-nm">' + esc(r.label) + '</span>' +
+        var on = !!(r.method && ui.fMethod === r.method);
+        var chev = r.method ? '<span class="pp-chev">' + (on ? '▾ 선택됨' : '▸') + '</span>' : '';
+        var inner = '<div class="pp-l1"><span class="pp-nm">' + esc(r.label) + '</span>' + chev +
           '<span class="pp-am num">' + Core.money(r.billed) + '원</span></div>' +
-          '<div class="pp-l2 num">사용 ' + Core.money(r.spend) + ' · 선결 ' + Core.money(r.prepay) + '</div></div>';
+          '<div class="pp-l2 num">사용 ' + Core.money(r.spend) + ' · 선결 ' + Core.money(r.prepay) + '</div>';
+        if (!r.method) return '<div class="pp-row">' + inner + '</div>';
+        return '<button type="button" class="pp-row pp-card tap' + (on ? ' on' : '') + '" data-act="ppcard" data-v="' + esc(r.method) + '"' +
+          ' aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(r.label) + (on ? ' 필터 풀고 전체 카드 내역 보기' : '로 쓴 내역만 보기') + '">' + inner + '</button>';
       }).join('');
       out.push('<div class="card ppbox"><h2>' + ic('card', 15) + ' 카드별 결제 예정 <span class="sub">' + esc(ym.slice(5, 7)) + '월 · 선결제 빼고</span></h2>' +
         (ppRows ? '<div class="pp-list">' + ppRows + '</div>' : '<div class="empty">이 달 카드 결제가 없어요</div>') +
         '<div class="pp-total"><span class="num">카드 사용 ' + Core.money(pt.spend) + ' − 선결 ' + Core.money(pt.prepay) + '</span>' +
         '<b class="num">남은 결제 ' + Core.money(pt.billed) + '원</b></div>' +
+        (ppRows ? (ppFilterIsCard
+          ? '<p class="pp-sel on">🔎 <b>' + esc(ui.fMethod) + '</b>로 쓴 내역만 보고 있어요 · 카드를 다시 누르면 전체</p>'
+          : '<p class="pp-sel">카드를 누르면 그 카드로 쓴 내역만 아래에 걸러서 보여 줘요.</p>') : '') +
         (pt.prepay > 0 ? '<p class="pp-note">선결 = 실적 탭에서 <b>선결 ✓</b>한 거래 + 직접 입력한 금액. 직접 입력한 금액은 거래 한 건씩이 아니라 카드 금액에서 한 번에 빼요.</p>' : '') +
         '</div>');
     }
@@ -1743,14 +1755,17 @@
 
     var listSum = 0;
     list.forEach(function (t) { if (t.kind === '지출' || t.kind === '할부') listSum += Core.num(t.amount); });
+    /* 걸러 보고 있는 카드가 있으면 건수 줄에도 어떤 카드인지 함께 적습니다 */
+    var ppCardNm = (ppMode && ui.fMethod) ? ui.fMethod : '';
     out.push('<div class="card" style="padding:10px 12px"><div class="l1" style="display:flex;align-items:baseline;gap:6px">' +
-      '<b style="font-size:13px">' + esc(ym.slice(5, 7)) + '월 ' + (ppMode ? '결제할 거래 ' : '') + list.length + '건</b>' +
+      '<b style="font-size:13px">' + esc(ym.slice(5, 7)) + '월 ' + (ppMode ? (ppCardNm ? esc(ppCardNm) + ' ' : '') + '결제할 거래 ' : '') + list.length + '건</b>' +
       '<span class="muted tiny" style="margin-left:auto">' + (ppMode
         ? '선결제 빼고 ' + Core.money(listSum) + '원'
         : '수입 ' + Core.money(Core.stats(S, ym).income) + ' · 실질지출 ' + Core.money(Core.stats(S, ym).real)) + '</span></div></div>');
 
     if (!list.length) {
-      out.push('<div class="card"><div class="empty">' + (ppMode ? '이 달에 선결제 안 한 카드 거래가 없어요' :
+      out.push('<div class="card"><div class="empty">' + (ppMode ? (ppFilterIsCard ? esc(ui.fMethod) + '로 선결제 안 한 거래가 없어요'
+        : (ui.fMethod || ui.fCat || ui.q ? '조건에 맞는 거래가 없어요' : '이 달에 선결제 안 한 카드 거래가 없어요')) :
         (all.length ? '조건에 맞는 거래가 없어요' : '이 달 거래가 없어요.<br>아래 ＋ 로 첫 거래를 적어 보세요')) + '</div></div>');
       return out.join('');
     }
@@ -3164,6 +3179,13 @@
       ui.selDate = ''; ui.selWeek = null;
       histPush();
       render();
+    },
+    /* 💳 카드별 결제 예정 — 카드 행을 누르면 그 카드로 쓴 내역만, 다시 누르면 전체 카드 내역으로.
+       '결제수단' 드롭다운도 같은 ui.fMethod를 쓰므로 자동으로 그 카드에 맞춰집니다. */
+    ppcard: function (v) {
+      if (!v) return;
+      ui.fMethod = (ui.fMethod === v ? '' : v);
+      renderKeep('.ppbox');
     },
     gocal: function () { ui.tab = 'list'; ui.listView = 'cal'; ui.selDate = ''; ui.selWeek = null; render(); },
     calsel: function (v) {

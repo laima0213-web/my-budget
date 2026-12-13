@@ -933,6 +933,17 @@ body.perf-mode header.top{background:linear-gradient(180deg,#FCF1F4F5 70%,#FCF1F
 .pp-nm{font-size:12.5px;font-weight:800;color:var(--sage-ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pp-am{margin-left:auto;font-size:14px;font-weight:800;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
 .pp-l2{font-size:10.5px;color:var(--ink3);margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 카드 행을 눌러 그 카드로 쓴 내역만 걸러 보기 — 누를 수 있는 행임을 테두리·▸로, 고른 카드는 .on으로 */
+.pp-row.pp-card{display:block;width:100%;text-align:left;color:inherit;font-family:inherit;font-size:inherit;line-height:inherit;
+  cursor:pointer;transition:transform .12s ease,border-color .12s ease,background .12s ease}
+.pp-card.tap:active{transform:scale(.99)}
+.pp-row.pp-card:focus-visible{outline:2px solid var(--sage2);outline-offset:2px}
+.pp-chev{margin-left:2px;font-size:9.5px;font-weight:800;color:var(--ink3);white-space:nowrap;flex:0 0 auto}
+.pp-row.on{border-color:var(--sage2);background:linear-gradient(160deg,#F1F9F2,#E5F3E9);box-shadow:0 0 0 1px #CFE4D3}
+.pp-row.on .pp-chev{color:var(--sage-ink)}
+.pp-sel{margin:8px 0 0;font-size:10.5px;line-height:1.5;color:var(--ink3)}
+.pp-sel b{color:var(--sage-ink)}
+.pp-sel.on{color:var(--sage-ink);font-weight:700}
 .pp-total{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line)}
 .pp-total span{font-size:11px;color:var(--ink3)}
 .pp-total b{margin-left:auto;font-size:15px;font-weight:800;color:var(--sage-ink);white-space:nowrap;font-variant-numeric:tabular-nums}
