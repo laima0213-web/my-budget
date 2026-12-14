@@ -191,6 +191,7 @@
   var ui = {
     tab: 'summary', ym: Core.ymOf(Core.todayStr()), year: new Date().getFullYear(),
     trendSeg: 'year', catAll: false, q: '', fKind: '', fCat: '', fMethod: '',
+    catNoSurprise: false,  /* '지출 분류별' 카드: false 깜짝지출 포함(기본) · true 깜짝지출 빼고 */
     listView: 'cal',   // 거래 탭 기본 화면: 'cal' 한달 달력 / 'list' 내역 목록
     selDate: '', selWeek: null,   // 달력에서 고른 날짜 · 주 (달을 바꾸면 풀림)
     openCats: {}, openMethods: {}, openLimits: {},  // 요약에서 펼쳐 둔 분류·결제수단·핵심 루틴 (달을 바꾸면 접힘)
@@ -882,7 +883,8 @@
     return p.toFixed(1) + '%';
   }
 
-  function svgDonut(parts, total) {
+  function svgDonut(parts, total, centerLb) {
+    centerLb = centerLb || '총 지출';
     var G = DONUT_GEO, C = 2 * Math.PI * G.R, gap = parts.length > 1 ? 1.2 : 0, acc = 0, segs = '', i;
     for (i = 0; i < parts.length; i++) {
       var len = total ? parts[i].now / total * C : 0;
@@ -892,10 +894,10 @@
         ' stroke-dashoffset="' + (-(acc + gap / 2)).toFixed(2) + '"/>';
       acc += len;
     }
-    return '<svg class="donut" viewBox="0 0 300 280" role="img" aria-label="지출 비중 도넛 · 분류 합계 ' + Core.money(total) + '원">' +
+    return '<svg class="donut" viewBox="0 0 300 280" role="img" aria-label="지출 비중 도넛 · ' + esc(centerLb) + ' ' + Core.money(total) + '원">' +
       '<g transform="rotate(-90 ' + G.cx + ' ' + G.cy + ')">' + segs + '</g>' +
       donutLabels(parts, total) +
-      '<text class="dctr-lb" x="' + G.cx + '" y="134" text-anchor="middle">총 지출</text>' +
+      '<text class="dctr-lb" x="' + G.cx + '" y="134" text-anchor="middle">' + esc(centerLb) + '</text>' +
       '<text class="dctr-amt" x="' + G.cx + '" y="159" text-anchor="middle">' + Core.money(total) + '원</text>' +
       '</svg>';
   }
@@ -906,11 +908,11 @@
      · 비중·금액·전월·예산과 분류별 내역 펼침은 바로 아래 '지출 분류별' 목록이 맡으므로
        도넛 그림만 그립니다(같은 내용을 두 번 세우지 않음).
      · 지출이 0원인 달은 그림 없이 카드의 빈 상태 문구만 남깁니다. */
-  function donutFigure(cats) {
+  function donutFigure(cats, centerLb) {
     var dp = donutParts(cats);
     if (!dp.total) return { html: '', total: 0, parts: [] };
     return {
-      html: '<div class="catdonut"><div class="donutbox">' + svgDonut(dp.parts, dp.total) + '</div></div>',
+      html: '<div class="catdonut"><div class="donutbox">' + svgDonut(dp.parts, dp.total, centerLb) + '</div></div>',
       total: dp.total, parts: dp.parts
     };
   }
@@ -967,13 +969,27 @@
       '<div class="calcue-foot"><span class="tiny muted num">' + calSum.spentDays + '일 지출 · 주 평균 ' + Core.money(calSum.avgWeek) + '원</span>' +
       '<button class="chip mini gobtn" data-act="gocal">한달 달력으로 보기 ›</button></div></div>');
 
-    /* 🍴 지출 분류별 — 카드 위쪽에 지출 비중 도넛, 그 아래에 분류별 목록(전월·예산·내역 펼침) */
+    /* 🍴 지출 분류별 — 카드 위쪽에 지출 비중 도넛, 그 아래에 분류별 목록(전월·예산·내역 펼침)
+       · 헤더의 `깜짝지출 포함 ⇄ / 깜짝지출 빼고 ⇄`(12-14 은혜님 요청)로
+         깜짝지출 분류를 도넛·목록에서 빼고, 도넛 가운데와 각 분류 %(묶은 '식비 전체' 포함)를
+         깜짝지출을 뺀 합계 100% 기준으로 다시 셉니다.
+       · 예산 사용률 게이지·배지는 그 분류 예산 대비 그대로라 토글과 상관없이 같은 값을 보여 줍니다. */
+    var SURPRISE_CAT = '깜짝지출';
     var allCats = Core.catSummary(S, ym, { all: true });
-    var donut = donutFigure(allCats);
+    var surpriseNow = 0, hasSurpriseCat = false;
+    allCats.forEach(function (r) {
+      if (r.name !== SURPRISE_CAT) return;
+      hasSurpriseCat = true; surpriseNow += Core.num(r.now);
+    });
+    /* 토글 상태(버튼 글씨)와 실제로 빼는지는 따로 — 이 달에 빼야 할 깜짝지출이 있을 때만 뺍니다 */
+    var svOn = hasSurpriseCat && !!ui.catNoSurprise;
+    var hideSurprise = svOn && surpriseNow > 0;
+    var shownCats = hideSurprise ? allCats.filter(function (r) { return r.name !== SURPRISE_CAT; }) : allCats;
+    var donut = donutFigure(shownCats, hideSurprise ? '깜짝지출 제외' : '총 지출');
     var catTotal = donut.total;
     var catMax = 0;
 
-    var cats = allCats.filter(function (r) { return ui.catAll || r.now || r.prev || r.budget; });
+    var cats = shownCats.filter(function (r) { return ui.catAll || r.now || r.prev || r.budget; });
 
     /* 🍽️ 식비 묶기 — '식비(배달외식)'·'식비(간식)'·'식비(식재료)' 처럼 이름이 '식비'로 시작하는 분류가
        2개 이상이면 목록에서 '식비 전체' 한 줄로 묶어 금액·비중·전월·막대를 보여 주고,
@@ -1002,9 +1018,25 @@
     topRows.forEach(function (r) { if (Core.num(r.now) > catMax) catMax = Core.num(r.now); });
 
     var catRows = topRows.slice(0, ui.catAll ? 99 : 8);
-    out.push('<div class="card catcard"><h2>' + ic('food', 15) + ' 지출 분류별 <span class="sub">이번 달 · 예산 사용률</span></h2>' +
-      donut.html + '<div class="rows">');
-    if (!catRows.length) out.push('<div class="empty">이 달 지출이 아직 없어요</div>');
+    /* 이 달 쓴 돈이 '깜짝지출'뿐이라 '빼고' 보면 0원이 되는 달 —
+       0원짜리 줄 대신 한 줄 안내만 남깁니다(빈 도넛·빈 목록 대신). */
+    var svEmpty = hideSurprise && !donut.total;
+    if (svEmpty) catRows = [];
+    /* 안내 한 줄 — ① 빼면 0원이 되는 달 ② 깜짝지출이 아예 없는 달 */
+    var svNote = svEmpty ? '깜짝지출 ' + Core.money(surpriseNow) + '원을 빼면 이 달 쓴 돈이 없어요'
+      : (svOn && !surpriseNow && donut.total ? '이 달은 깜짝지출이 없어요' : '');
+    /* 헤더 토글 — '오늘 남은 돈' 카드의 '고정비 빼고 ⇄' 칩과 같은 모양 */
+    var svBtn = !hasSurpriseCat ? '' :
+      '<button type="button" class="catsv' + (svOn ? ' hide' : '') + '" data-act="catsv"' +
+      ' aria-pressed="' + (svOn ? 'true' : 'false') + '"' +
+      ' aria-label="' + (svOn ? '지금 깜짝지출 빼고 보는 중 · 눌러서 깜짝지출 포함' : '지금 깜짝지출 포함 보는 중 · 눌러서 깜짝지출 빼기') + '">' +
+      (svOn ? '깜짝지출 빼고' : '깜짝지출 포함') + ic('swap', 10) + '</button>';
+    out.push('<div class="card catcard"><h2 class="cath">' + ic('food', 15) + ' 지출 분류별 ' + svBtn +
+      '<span class="sub">이번 달 · 예산 사용률</span></h2>' +
+      donut.html +
+      (svNote ? '<p class="catsv-note">' + svNote + '</p>' : '') +
+      '<div class="rows">');
+    if (!catRows.length && !svEmpty) out.push('<div class="empty">' + (hideSurprise ? '깜짝지출을 빼면 이 달 지출이 없어요' : '이 달 지출이 아직 없어요') + '</div>');
 
     /* 한 줄의 아래쪽 — 예산 게이지 · 사용률 % · 안전/주의/초과 배지 + 예산(또는 전월) 설명
        · 예산이 있는 분류는 '이번 달 얼마 썼는지 / 예산'을 게이지로, 80% 미만 안전(세이지)·
@@ -1077,11 +1109,12 @@
         '<span class="meta">' + esc(catMeta(r)) + '</span></span></button>');
       if (open && !r.unknown) out.push(detailRows(Core.catTx(S, ym, r.name), 'cat'));
     });
-    if (topRows.length > 8) out.push('<button class="btn ghost sm" data-act="catall" style="margin-top:8px">' + (ui.catAll ? '접기' : '분류 ' + topRows.length + '개 모두 보기') + '</button>');
-    if (hiddenCatNames().length) out.push('<button class="chip mini" data-act="cathidden" style="margin-top:8px">숨긴 분류 ' + hiddenCatNames().length + '개 · 다시 보기</button>');
-    out.push('<div class="totrow"><span>지출 합계</span><span class="muted tiny">카드할인 ' + Core.signed(st.discount) + '</span><span class="amt num">' + Core.money(st.real) + '</span></div>');
+    if (topRows.length > 8 && !svEmpty) out.push('<button class="btn ghost sm" data-act="catall" style="margin-top:8px">' + (ui.catAll ? '접기' : '분류 ' + topRows.length + '개 모두 보기') + '</button>');
+    if (hiddenCatNames().length && !svEmpty) out.push('<button class="chip mini" data-act="cathidden" style="margin-top:8px">숨긴 분류 ' + hiddenCatNames().length + '개 · 다시 보기</button>');
+    out.push('<div class="totrow"><span>' + (hideSurprise ? '지출 합계 · 깜짝지출 빼고' : '지출 합계') + '</span><span class="muted tiny">카드할인 ' + Core.signed(st.discount) + '</span><span class="amt num">' +
+      Core.money(hideSurprise ? Core.num(st.real) - surpriseNow : st.real) + '</span></div>');
     out.push('</div>');
-    if (!cats.some(function (r) { return r.budget; })) out.push('<p class="hint">막대는 이번 달 지출 중 이 분류가 차지하는 비중이에요. 설정에서 분류별 월 예산을 넣으면 예산 사용률 막대로 바뀝니다.</p>');
+    if (!svEmpty && !cats.some(function (r) { return r.budget; })) out.push('<p class="hint">막대는 이번 달 지출 중 이 분류가 차지하는 비중이에요. 설정에서 분류별 월 예산을 넣으면 예산 사용률 막대로 바뀝니다.</p>');
     out.push('</div>');
 
     /* 🎯 핵심 루틴 한도 체크 — '지출 분류별' 카드 바로 아래 · '결제수단별 청구액' 카드 바로 위
@@ -3297,6 +3330,8 @@
     },
     caladd: function (v) { openTxSheet(null, v); },
     catall: function () { ui.catAll = !ui.catAll; render(); },
+    /* '지출 분류별' 헤더 — 깜짝지출 포함 ⇄ 빼고. 누른 자리에 그대로 머물며 도넛·합계·%를 다시 그립니다. */
+    catsv: function () { ui.catNoSurprise = !ui.catNoSurprise; renderKeep('.catcard'); },
     'sum-cat': function (v, el) { toggleSumRow('openCats', el.getAttribute('data-cat'), 'sum-cat', 'data-cat'); },
     /* 🎯 핵심 루틴 한도 체크 — 분류 줄을 누르면 그 달 내역 펼침, '한도 설정 ✎'은 설정 시트 */
     rlimcat: function (v, el) { toggleSumRow('openLimits', el.getAttribute('data-cat'), 'rlimcat', 'data-cat'); },
