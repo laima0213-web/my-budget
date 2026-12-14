@@ -931,7 +931,6 @@
 
   function viewSummary() {
     var ym = ui.ym, st = Core.stats(S, ym), prev = Core.stats(S, Core.addMonths(ym, -1));
-    var net = Core.latestNetWorth(S, ym);
     /* 💳 결제 예정 — 이번 달 카드 사용액에서 선결제(실적 탭 체크 + 직접 입력)를 뺀 '앞으로 결제해야 할 금액'.
        전에는 이 자리에 '저축률' 카드가 있었는데, 12-13 은혜님이 "저축률 빼고 선결제 빼고 결제해야 할 금액"으로 바꿔 달라고 하셔서 교체했습니다. */
     var prepay = prepayTotals();
@@ -957,10 +956,7 @@
     out.push(kpi('sage', '결제 예정', Core.money(prepay.billed),
       prepay.prepay > 0 ? ('선결 ' + Core.money(prepay.prepay) + '원 빼고') : '선결제 0원 · 카드 사용액', '',
       { act: 'sum-prepay', go: '내역 ›', aria: esc(ym.slice(5, 7)) + '월 결제 예정 내역 보기' }));
-    out.push(kpi('wide blue', '순자산', net ? Core.money(net.net) : '—',
-      net ? (net.ym === ym ? '이번 달 자산추이 기준' : net.ym + ' 기준(자산추이)') +
-        (net.delta === null ? '' : ' · 전월 대비 ' + Core.signedWon(net.delta))
-        : '추이 > 자산에 잔액을 적으면 보여요'));
+    /* 순자산 카드는 12-14 은혜님 요청으로 요약에서 뺐습니다(자산은 '추이 > 자산'에 그대로). */
     out.push('</div>');
 
     /* 📅 한달 달력 · 주별 지출 그림 바로가기 (문을 한 번에 찾게) */
