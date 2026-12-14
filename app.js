@@ -835,14 +835,18 @@
 
       /* 띠 안 — 조각 가운데 각도, 넓은 조각은 온 이름, 좁은 조각은 두 글자.
          이웃 글자와 부딪히면 띠 안에서 조금 안/밖으로 반지름을 옮겨 보고,
-         그래도 자리가 없으면 띠 밖에 연결선으로 적습니다. */
+         그래도 자리가 없으면 띠 밖에 연결선으로 적습니다.
+         · 이름이 그 조각의 폭(현 길이)보다 넓으면 옆 조각 위로 넘쳐 잘린 듯 보이므로
+           띠 안에는 쓰지 않습니다(띠 밖 이름이나 목록에서 보이게). */
       var names = deg >= DONUT_INSIDE_DEG ? (full.length > 2 ? [full, donutHalfName(full)] : [full])
         : [donutHalfName(full)];
       var radii = [G.R, G.R + 10, G.R - 10];
+      var chord = 2 * Math.sin(Math.min(Math.PI, deg * Math.PI / 180) / 2);   /* 반지름 1 기준 조각 현 */
       for (var ri = 0; ri < radii.length && !box; ri++) {
         var x = G.cx + radii[ri] * sn, y = G.cy - radii[ri] * cs;
         for (var k = 0; k < names.length && !box; k++) {
           var w = textWidth(names[k], DONUT_FS);
+          if (w > radii[ri] * chord * 0.92) continue;
           var b = { x1: x - w / 2 - 1.5, x2: x + w / 2 + 1.5,
             y1: y - DONUT_FS * 0.62 - 1, y2: y + DONUT_FS * 0.62 + 1, x: x, y: y };
           if (freeBox(b)) { box = b; txt = names[k]; }
