@@ -65,6 +65,31 @@
   }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
+  /* ---------- 금액(원) 입력칸 자동 쉼표 ----------
+     type="text" inputmode="numeric" data-comma 인 칸은 치는 대로 숫자만 남겨 1,500,000 처럼 보여 줍니다.
+     · 저장할 때는 Core.num()이 쉼표를 걷어 내고 숫자로 읽으니 계산·저장은 예전과 같습니다.
+     · 날짜·회차·% 처럼 소수·정수가 필요한 칸은 여기에 넣지 않습니다. */
+  function commaDigits(v) { return String(v == null ? '' : v).replace(/[^\d]/g, '').replace(/^0+(?=\d)/, ''); }
+  function commaFmt(digits) {
+    if (!digits) return '';
+    try { return Number(digits).toLocaleString('ko-KR'); } catch (e) { return Core.money(digits); }
+  }
+  /* 처음 칸을 채울 때 보여 줄 값 — 0·빈 값은 빈 칸으로 둡니다 */
+  function amtValue(v) { var n = Core.num(v); return n ? commaFmt(commaDigits(String(Math.abs(Math.round(n))))) : ''; }
+  /* 입력 중인 칸을 그 자리에서 다시 쓰기 — 커서는 치던 자리(앞의 숫자 개수)에 그대로 둡니다 */
+  function commaInput(el) {
+    var raw = el.value, caret = el.selectionStart;
+    var before = caret == null ? raw.length : (raw.slice(0, caret).match(/\d/g) || []).length;
+    var digits = commaDigits(raw), out = commaFmt(digits);
+    if (out === raw) return;
+    el.value = out;
+    if (caret == null) return;
+    if (before > digits.length) before = digits.length;
+    var pos = 0, seen = 0;
+    while (pos < out.length && seen < before) { if (/\d/.test(out[pos])) seen++; pos++; }
+    try { el.setSelectionRange(pos, pos); } catch (e) {}
+  }
+
   /* ---------- 아이콘 (이모지 대신 SVG — 어떤 기기에서도 똑같이 보임) ---------- */
   var SVG = {
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
@@ -1302,7 +1327,7 @@
         '<button class="rl-del" data-act="rldel" data-v="' + i + '">✕ 지우기</button></div>' +
         '<div class="field"><label>분류</label><select class="rlCat">' + rlimCatOptions(it.cat, it.cat) + '</select></div>' +
         '<div class="field"><label>월 한도 (원)</label>' +
-        '<input type="number" inputmode="numeric" class="rlLimit" value="' + (Core.num(it.limit) || '') + '" placeholder="예: 300000"></div></div>';
+        '<input type="text" inputmode="numeric" data-comma class="rlLimit" value="' + amtValue(it.limit) + '" placeholder="예: 300,000"></div></div>';
     }).join('') : '<div class="rl-empty">항목이 없어요. 아래 <b>＋ 항목 추가</b>로 골라 주세요.<br>저장하지 않고 닫으면 그대로예요.</div>';
   }
   /* 시트에 적힌 값을 그대로 읽습니다 — 추가·삭제로 줄을 다시 그릴 때 씨앗 */
@@ -2356,7 +2381,7 @@
       '<h3>선결제 관리</h3>' +
       '<p class="pf-hint">선결해 둔 금액을 적어 두면 <b>남은 청구</b>를 따로 보여 줘요. 실적에는 이번 달 사용액 전체가 그대로 인정돼요.</p>' +
       '<div class="pf-pprow"><label for="ppAmt">직접 선결 금액</label>' +
-      '<div class="pf-ppin"><input id="ppAmt" type="number" inputmode="numeric" placeholder="0" value="' + (r.manual ? Math.round(r.manual) : '') + '"><span>원</span>' +
+      '<div class="pf-ppin"><input id="ppAmt" type="text" inputmode="numeric" data-comma placeholder="0" value="' + amtValue(r.manual) + '"><span>원</span>' +
       '<button class="pf-mini" data-act="ppsave" data-v="' + esc(r.key) + '">저장</button></div></div>' +
       '<div class="pf-ppsum"><span class="num">체크한 거래 ' + Core.money(r.checked) + '원 · 직접 ' + Core.money(r.manual) + '원</span>' +
       '<b class="num">선결 ' + Core.money(r.prepay) + '원 · 남은 청구 ' + Core.money(r.billed) + '원</b></div>' +
@@ -2410,7 +2435,7 @@
       var g = (S.settings.cardGoals || {})[d.key] || {};
       return '<div class="pf-setrow"><div class="pf-setname">' + esc(d.base) + '</div>' +
         '<div class="pf-set2"><div class="field"><label>별칭</label><input type="text" class="cgAlias" data-k="' + esc(d.key) + '" value="' + esc(d.label) + '"></div>' +
-        '<div class="field"><label>목표 실적 (원)</label><input type="number" inputmode="numeric" class="cgGoal" data-k="' + esc(d.key) + '" value="' + (Core.num(g.goal) || '') + '" placeholder="0"></div></div></div>';
+        '<div class="field"><label>목표 실적 (원)</label><input type="text" inputmode="numeric" data-comma class="cgGoal" data-k="' + esc(d.key) + '" value="' + amtValue(g.goal) + '" placeholder="0"></div></div></div>';
     }).join('');
     html += '<div class="btnrow"><button class="btn ghost" data-close="1">취소</button><button class="btn" data-act="perfsave">저장</button></div>';
     sheet('카드실적 설정', html);
@@ -2792,7 +2817,7 @@
     var html = '<p class="hint" style="margin-top:0">분류마다 월 예산을 넣으면 월간요약에 사용률 막대가 그려져요. 0이면 표시하지 않아요.</p><div class="rows">';
     html += S.settings.expCats.map(function (c, i) {
       return '<div class="li"><span class="lb"><span class="nm">' + esc(c.name) + '</span></span>' +
-        '<input type="number" inputmode="numeric" class="budin" data-i="' + i + '" value="' + (Core.num(c.budget) || '') + '" placeholder="0" style="width:104px;text-align:right;border:1px solid var(--line);border-radius:10px;padding:7px 9px;font-size:14px;font-variant-numeric:tabular-nums"></div>';
+        '<input type="text" inputmode="numeric" data-comma class="budin" data-i="' + i + '" value="' + amtValue(c.budget) + '" placeholder="0" style="width:104px;text-align:right;border:1px solid var(--line);border-radius:10px;padding:7px 9px;font-size:14px;font-variant-numeric:tabular-nums"></div>';
     }).join('') + '</div>' +
       '<button class="btn" data-act="budsave" style="margin-top:12px">예산 저장</button>';
     sheet('분류별 월 예산', html);
@@ -2803,7 +2828,7 @@
     var cur = Core.num(S.settings.monthBudget);
     var prev = Core.stats(S, Core.addMonths(Core.ymOf(Core.todayStr()), -1)).real;
     var html = '<div class="field"><label>이번 달 예산 (원)</label>' +
-      '<input type="number" inputmode="numeric" id="mbVal" value="' + (cur ? Math.round(cur) : '') + '" placeholder="예: 1300000"></div>' +
+      '<input type="text" inputmode="numeric" data-comma id="mbVal" value="' + amtValue(cur) + '" placeholder="예: 1,300,000"></div>' +
       (prev > 0 ? '<div class="chips" style="margin:-4px 0 12px"><button class="chip mini" data-act="mbfill" data-v="' + Math.round(prev) + '">지난달 지출 ' + Core.money(prev) + '원으로</button></div>' : '') +
       '<div class="btnrow"><button class="btn ghost" data-close="1">취소</button><button class="btn" data-act="mbsave">저장</button></div>' +
       '<p class="hint">이 예산으로 <b>오늘 하루 얼마 쓸 수 있는지</b>를 요약 맨 위 카드에서 계산해요. ' +
@@ -2818,9 +2843,9 @@
     var cols = S.settings.assetCols || [], a = S.assets[ym] || { v: [], debt: 0 };
     var html = '<div class="field"><label>연월</label><input type="text" id="aYm" value="' + esc(ym) + '" placeholder="2026-11" inputmode="numeric"></div>';
     html += cols.map(function (c, i) {
-      return '<div class="field"><label>' + esc(c) + '</label><input type="number" inputmode="numeric" class="av" data-i="' + i + '" value="' + (Core.num((a.v || [])[i]) || '') + '" placeholder="0"></div>';
+      return '<div class="field"><label>' + esc(c) + '</label><input type="text" inputmode="numeric" data-comma class="av" data-i="' + i + '" value="' + amtValue((a.v || [])[i]) + '" placeholder="0"></div>';
     }).join('');
-    html += '<div class="field"><label>대출·부채</label><input type="number" inputmode="numeric" id="aDebt" value="' + (Core.num(a.debt) || '') + '" placeholder="0"></div>';
+    html += '<div class="field"><label>대출·부채</label><input type="text" inputmode="numeric" data-comma id="aDebt" value="' + amtValue(a.debt) + '" placeholder="0"></div>';
     html += '<div class="btnrow"><button class="btn ghost" data-close="1">취소</button><button class="btn" data-act="assetsave" data-v="' + esc(ym) + '">저장</button></div>';
     html += '<p class="hint">총자산·순자산·전월 대비·그 달 수지는 자동으로 계산돼요.</p>';
     sheet('자산 적기 · ' + ym, html);
@@ -2845,7 +2870,7 @@
       '<div class="field"><label>분류</label><div class="chips">' + S.settings.expCats.map(function (c) {
         return '<button class="chip' + (d.cat === c.name ? ' on' : '') + '" data-act="xcat" data-v="' + esc(c.name) + '">' + esc(c.name) + '</button>';
       }).join('') + '</div></div>' +
-      '<div class="field"><label>금액</label><input type="number" inputmode="numeric" id="xAmount" value="' + (Core.num(d.amount) || '') + '" placeholder="0"></div>' +
+      '<div class="field"><label>금액</label><input type="text" inputmode="numeric" data-comma id="xAmount" value="' + amtValue(d.amount) + '" placeholder="0"></div>' +
       '<div class="field"><label>결제수단</label><div class="chips">' + S.settings.methods.map(function (m) {
         return '<button class="chip' + (d.method === m ? ' on' : '') + '" data-act="xmethod" data-v="' + esc(m) + '">' + esc(m) + '</button>';
       }).join('') + '</div></div>' +
@@ -3172,6 +3197,7 @@
     });
     document.addEventListener('input', function (e) {
       var t = e.target;
+      if (t.hasAttribute && t.hasAttribute('data-comma')) { commaInput(t); return; }
       if (t.id === 'q') {
         ui.q = t.value;
         var pos = t.selectionStart;
@@ -3511,7 +3537,7 @@
     monthbudget: function () { openMonthBudgetSheet(); },
     mbfill: function (v, el) {
       var inp = $('#mbVal', el.closest('.sheetwrap'));
-      if (inp) { inp.value = v; try { inp.focus(); } catch (e) {} }
+      if (inp) { inp.value = amtValue(v); try { inp.focus(); } catch (e) {} }
     },
     mbsave: function (v, el) {
       var w = el.closest('.sheetwrap'), inp = $('#mbVal', w);

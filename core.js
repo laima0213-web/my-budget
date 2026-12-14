@@ -38,7 +38,12 @@ var Core = (function () {
   }
 
   /* ---------- 숫자 ---------- */
-  function num(v) { v = Number(v); return isFinite(v) ? v : 0; }
+  /* 쉼표가 찍힌 입력값("1,500,000")도 그대로 숫자로 읽습니다 — 금액 입력칸 자동 쉼표용 */
+  function num(v) {
+    if (typeof v === 'string') v = v.replace(/[\s,]/g, '');
+    v = Number(v);
+    return isFinite(v) ? v : 0;
+  }
   function money(v) { return String(Math.round(num(v))).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
   function signed(v) {
     var n = Math.round(num(v));
