@@ -2585,14 +2585,17 @@
       '<p class="hint" id="catHint"></p></div>' +
       '<div class="amountbox"><div class="top"><span>금액</span>' +
       '<button class="chip mini" data-act="signflip" id="signBtn" style="margin-left:auto;' + (st_signVisible(d.kind) ? '' : 'display:none') + '">' + (neg ? '− 마이너스' : '+ 플러스') + '</button></div>' +
+      '<div class="expr num" id="amtExpr" aria-live="polite"></div>' +
       '<div class="val num" id="amtDisp">0<small>원</small></div>' +
       '<div class="quick"><button data-act="quick" data-v="10000">+1만</button><button data-act="quick" data-v="5000">+5천</button>' +
       '<button data-act="quick" data-v="1000">+1천</button><button data-act="quick" data-v="0">지움</button></div>' +
       '<div class="keypad">' +
-      ['1', '2', '3', '←', '4', '5', '6', '00', '7', '8', '9', 'C', '0'].map(function (k) {
-        var cls = (k === '←' || k === 'C' || k === '00') ? '' : '';
-        return '<button class="' + cls + '" data-act="key" data-v="' + k + '">' + k + '</button>';
-      }).join('') + '<button data-act="txsave" class="wide" style="background:var(--sage);color:#fff;border-color:var(--sage);font-size:15px">저장</button>' +
+      [['1', ''], ['2', ''], ['3', ''], ['←', 'del'],
+       ['4', ''], ['5', ''], ['6', ''], ['+', 'op'],
+       ['7', ''], ['8', ''], ['9', ''], ['−', 'op'],
+       ['0', ''], ['00', ''], ['=', 'eq'], ['C', 'del']].map(function (k) {
+        return '<button class="' + k[1] + '" data-act="key" data-v="' + k[0] + '">' + k[0] + '</button>';
+      }).join('') + '<button data-act="txsave" class="wide4">저장</button>' +
       '</div></div>' +
       '<div class="field"><label>항목</label><input type="text" id="fItem" value="' + esc(d.item) + '" placeholder="예: 장보기, 주유비"></div>' +
       '<div class="field" id="fMethodField"><label>결제수단</label><div class="chips" id="fMethod"></div></div>' +
@@ -2603,7 +2606,8 @@
       '<button class="btn" data-act="txsave">저장</button></div>';
 
     var w = sheet(editing ? '거래 수정' : '빠른 입력', html);
-    var st = { d: d, amtStr: amtStr, neg: neg };
+    /* amtStr = 지금 입력 중인 숫자, acc·op = 그 앞의 계산식(예: 12000 + …) */
+    var st = { d: d, amtStr: amtStr, neg: neg, acc: null, op: null };
     w.state = st;
 
     function drawCats() {
@@ -2634,9 +2638,25 @@
         return '<button class="chip' + (st.d.method === m ? ' on' : '') + '" data-act="methodpick" data-v="' + esc(m) + '">' + esc(m) + '</button>';
       }).join('');
     }
+    /* ---------- 금액 계산기 (+ · − · =) ---------- */
+    function curNum() { return st.amtStr ? Core.num(st.amtStr) : 0; }
+    /* 지금 식 전체의 값 — 12000 + 3500 이면 15,500 */
+    function liveTotal() {
+      if (st.op !== null && st.acc !== null) return st.op === '+' ? st.acc + curNum() : st.acc - curNum();
+      return curNum();
+    }
+    function exprText() {
+      if (st.op === null || st.acc === null) return '';
+      return (st.acc < 0 ? '−' : '') + Core.money(Math.abs(st.acc)) + ' ' + st.op +
+        (st.amtStr ? ' ' + Core.money(curNum()) : '');
+    }
+    function clearAll() { st.amtStr = ''; st.acc = null; st.op = null; }
     function drawAmount() {
-      var show = st.amtStr ? Core.money(st.amtStr) : '0';
-      $('#amtDisp', w).innerHTML = (st.neg ? '−' : '') + show + '<small>원</small>';
+      /* 연산자를 막 누른 상태에서는 그 앞의 값(합계)을, 숫자를 치는 중에는 그 숫자를 보여 줍니다 */
+      var base = st.amtStr ? curNum() : (st.op !== null && st.acc !== null ? st.acc : 0);
+      $('#amtDisp', w).innerHTML = ((st.neg || base < 0) ? '−' : '') + Core.money(Math.abs(base)) + '<small>원</small>';
+      var ex = $('#amtExpr', w);
+      if (ex) ex.textContent = exprText();
       var sb = $('#signBtn', w);
       if (sb) { sb.textContent = st.neg ? '− 마이너스' : '+ 플러스'; sb.style.display = st_signVisible(st.d.kind) ? '' : 'none'; }
     }
@@ -2657,23 +2677,52 @@
       method: function (v) { st.d.method = v; drawMethods(); },
       sign: function () { st.neg = !st.neg; drawAmount(); },
       key: function (k) {
-        if (k === 'C') st.amtStr = '';
-        else if (k === '←') st.amtStr = st.amtStr.slice(0, -1);
-        else if (k === '00') { if (st.amtStr) st.amtStr += '00'; }
+        if (k === 'C') { clearAll(); drawAmount(); return; }
+        if (k === '←') {
+          if (st.amtStr) st.amtStr = st.amtStr.slice(0, -1);          // 지금 숫자 끝자리 지우기
+          else if (st.op !== null) {                                   // 연산자 되돌리기 → 앞의 숫자로 복귀
+            st.amtStr = (st.acc === null ? '' : String(Math.abs(st.acc)));
+            st.acc = null; st.op = null;
+          }
+          drawAmount(); return;
+        }
+        if (k === '+' || k === '−') {
+          if (st.op !== null && st.acc !== null) { st.acc = liveTotal(); st.op = k; st.amtStr = ''; }
+          else if (st.amtStr) { st.acc = Core.num(st.amtStr); st.op = k; st.amtStr = ''; }
+          else if (st.acc !== null) { st.op = k; }                     // 연산자만 바꿔 누름
+          else { st.acc = 0; st.op = k; st.amtStr = ''; }
+          drawAmount(); return;
+        }
+        if (k === '=') {
+          var r = Math.round(liveTotal());
+          st.acc = null; st.op = null;
+          if (r < 0) {
+            if (st_signVisible(st.d.kind)) { st.neg = true; r = -r; }
+            else { r = 0; toast('0원보다 작아질 수 없어요 · 빼는 금액을 줄여 주세요'); }
+          }
+          st.amtStr = r ? String(r) : '';
+          drawAmount(); return;
+        }
+        if (k === '00') { if (st.amtStr) st.amtStr += '00'; }
         else { if (st.amtStr.length < 10) st.amtStr = (st.amtStr === '0' ? '' : st.amtStr) + k; }
         drawAmount();
       },
       quick: function (v) {
-        if (v === '0') { st.amtStr = ''; drawAmount(); return; }
-        var cur = Core.num(st.amtStr);
-        st.amtStr = String(cur + Core.num(v));
+        if (v === '0') { clearAll(); drawAmount(); return; }
+        st.amtStr = String(curNum() + Core.num(v));   // 지금 입력 중인 숫자에 더함
         drawAmount();
       },
       save: function () {
         var date = $('#fDate', w).value || Core.todayStr();
         var item = $('#fItem', w).value.trim();
         var memo = $('#fMemo', w).value.trim();
-        var amt = Core.num(st.amtStr);
+        /* '='를 누르지 않았어도 지금 식을 계산해서 저장 */
+        var raw = Math.round(liveTotal());
+        var amt = Math.abs(raw);
+        if (raw < 0) {
+          if (st_signVisible(st.d.kind)) st.neg = true;
+          else { toast('0원보다 작게는 저장할 수 없어요 · 빼는 금액을 줄여 주세요'); return; }
+        }
         if (!amt) { toast('금액을 입력해 주세요'); return; }
         var amount = st.neg ? -amt : amt;
         var method = (st.d.kind === '수입') ? '' : st.d.method;

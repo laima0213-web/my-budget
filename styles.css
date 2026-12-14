@@ -278,6 +278,7 @@ button.fab:active{transform:scale(.94)}
 .amountbox{background:linear-gradient(160deg,#F3FAF4,#E6F2E9);border:1px solid #DAEBDD;border-radius:16px;padding:12px 14px;margin-bottom:10px}
 .amountbox .top{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:var(--sage-ink)}
 .amountbox .val{font-size:30px;font-weight:800;letter-spacing:-1.2px;font-variant-numeric:tabular-nums;text-align:right;line-height:1.15;margin-top:2px;word-break:break-all}
+.amountbox .expr{min-height:14px;margin-top:4px;font-size:11.5px;font-weight:800;color:var(--sage-ink);text-align:right;line-height:14px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.9}
 .amountbox .val small{font-size:15px;font-weight:700;color:var(--ink2);margin-left:3px}
 .amountbox input{width:100%;border:0;background:none;text-align:right;font-size:16px;font-weight:700;color:var(--ink3);outline:none;font-variant-numeric:tabular-nums}
 .quick{display:flex;gap:5px;margin-top:8px}
@@ -287,6 +288,11 @@ button.fab:active{transform:scale(.94)}
 .keypad button{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 0;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
 .keypad button:active{background:var(--mint);transform:scale(.97)}
 .keypad button.wide{grid-column:span 2}
+.keypad button.wide4{grid-column:span 4;background:var(--sage);border-color:var(--sage);color:#fff;font-size:15px;padding:13px 0;box-shadow:0 8px 16px -12px rgba(48,84,62,.8)}
+.keypad button.op{background:#EDF6EF;border-color:#CFE4D5;color:var(--sage-ink);font-size:21px}
+.keypad button.eq{background:#DCEEDF;border-color:#BFDCC6;color:var(--sage-ink);font-size:21px}
+.keypad button.del{background:#FAF8F3;color:var(--ink3)}
+.keypad button.eq:active{background:#CBE3D1}
 
 /* ---------- 저장 버튼 ---------- */
 .btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:14px;border-radius:14px;font-size:15px;font-weight:800;background:var(--sage);color:#fff;box-shadow:0 8px 16px -10px rgba(48,84,62,.7)}
