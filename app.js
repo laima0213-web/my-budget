@@ -194,6 +194,7 @@
     catNoSurprise: false,  /* '지출 분류별' 카드: false 깜짝지출 포함(기본) · true 깜짝지출 빼고 */
     listView: 'cal',   // 거래 탭 기본 화면: 'cal' 한달 달력 / 'list' 내역 목록
     selDate: '', selWeek: null,   // 달력에서 고른 날짜 · 주 (달을 바꾸면 풀림)
+    fixedDay: '',   // 고정비 탭 납부 달력에서 고른 날짜(일) — 달을 바꾸면 풀림
     openCats: {}, openMethods: {}, openLimits: {},  // 요약에서 펼쳐 둔 분류·결제수단·핵심 루틴 (달을 바꾸면 접힘)
     cloudState: 'local', seedApplied: false, lockFail: 0, lockUntil: 0,
     skipPin: false,   // 방금 이메일+비밀번호로 직접 로그인했을 때는 PIN을 또 묻지 않아요
@@ -2010,8 +2011,162 @@
       .sort(function (a, b) { return (a.d - b.d) || (a.i - b.i); })
       .map(function (x) { return x.p; });
   }
+  /* ============================================================
+     5-c. 고정지출 장부 — '확인된 고정지출' 요약 + 'M월 납부 달력' (v48)
+     ------------------------------------------------------------
+     · 시안(work/budget-fixed-mockup.png, 승인본)을 그대로 옮겨 고정비 탭 맨 위에 놓습니다.
+     · 완료 판정 — 이번 달: 결제일 ≤ 오늘 → 완료(초록) · 지난 달: 전부 완료 · 다음 달: 전부 예정
+     · 결제일(day)이 없거나 금액이 빈 고정비는 달력·진행률에서 빠지고,
+       '결제일 미입력 N건' 배지와 안내 줄로만 알려 줍니다.
+     · 12-16 은혜님 "월급 리셋일은 필요 없다" → 월급날 리셋 문구·민트 강조·월급 배지는 없습니다.
+     ============================================================ */
+  var DOW_KR = ['일', '월', '화', '수', '목', '금', '토'];
+  function fxDow(y, m, d) { return new Date(y, m - 1, d).getDay(); }
+  function fxDayLabel(ym, d) {
+    return d + '일 (' + DOW_KR[fxDow(parseInt(ym.slice(0, 4), 10), parseInt(ym.slice(5, 7), 10), d)] + ')';
+  }
+  /* 오늘부터 그 날짜까지 남은 날수 (D-N) — 오늘이면 0 */
+  function fxLeftDays(ym, d) {
+    var t = new Date(); t.setHours(0, 0, 0, 0);
+    var g = new Date(parseInt(ym.slice(0, 4), 10), parseInt(ym.slice(5, 7), 10) - 1, d);
+    return Math.round((g.getTime() - t.getTime()) / 86400000);
+  }
+  /* 이 달 고정지출 장부 계산 — 화면에 필요한 숫자만 뽑습니다 */
+  function fixedLedgerModel() {
+    var ym = ui.ym, dim = Core.daysInMonth(ym);
+    var today = Core.todayStr(), tYm = today.slice(0, 7), tDay = parseInt(today.slice(8, 10), 10);
+    var past = ym < tYm, future = ym > tYm, d, i;
+    var plan = Core.fixedPlan(S, ym);
+    var valid = 0, sum = 0, calN = 0, doneN = 0, noDay = 0, zeroN = 0, byDay = {};
+    for (i = 0; i < plan.length; i++) {
+      var p = plan[i];
+      if (p.ex || p.beforeStart || p.afterEnd) continue;   /* 예시·기간 밖은 장부에서 뺍니다 */
+      valid++; sum += Core.num(p.amount);
+      var day = fixedDayKey(p.f);
+      if (day === 999) { noDay++; continue; }                /* 결제일 없음 → 달력에 못 올림 */
+      if (!(Core.num(p.amount) > 0)) { zeroN++; continue; }  /* 금액 없음 → 달력에서 뺌 */
+      var done = past || (!future && day <= tDay);
+      var c = byDay[day] || (byDay[day] = { day: day, done: done, n: 0, sum: 0, items: [] });
+      c.items.push(p); c.n++; c.sum += Core.num(p.amount);
+      calN++; if (done) doneN++;
+    }
+    /* 다음 납부 — 아직 지나지 않은 가장 가까운 결제일 (지난 달은 다음 납부가 없습니다) */
+    var nextDay = 0;
+    if (!past) {
+      for (d = 1; d <= dim; d++) {
+        if (!byDay[d]) continue;
+        if (!future && d <= tDay) continue;
+        nextDay = d; break;
+      }
+    }
+    return { ym: ym, dim: dim, past: past, future: future, today: today, tDay: tDay,
+      valid: valid, sum: sum, calN: calN, doneN: doneN, noDay: noDay, zeroN: zeroN,
+      byDay: byDay, nextDay: nextDay };
+  }
+  function fixedLedgerCards() {
+    var m = fixedLedgerModel(), out = [];
+    var yy = parseInt(m.ym.slice(0, 4), 10), mo = parseInt(m.ym.slice(5, 7), 10);
+    var mm = String(mo), d, i;
+    var restN = m.calN - m.doneN, pct = m.calN ? Math.round(m.doneN / m.calN * 100) : 0;
+    var tHead = m.today.slice(5, 7) + '.' + m.today.slice(8, 10) +
+      ' (' + DOW_KR[fxDow(parseInt(m.today.slice(0, 4), 10), parseInt(m.today.slice(5, 7), 10), parseInt(m.today.slice(8, 10), 10))] + ')';
+
+    /* --- 1. 확인된 고정지출 --- */
+    out.push('<div class="card fx-sum"><div class="fx-hd"><span class="ttl">확인된 고정지출</span>' +
+      (m.noDay ? '<span class="fx-bd">결제일 미입력 ' + m.noDay + '건</span>' : '') +
+      '<span class="dt">' + esc(tHead) + '</span></div>' +
+      '<div class="fx-rule">결제일이 지나면 <b>자동으로 완료 체크</b></div>' +
+      '<div class="fx-amt"><span class="w">₩</span><span class="n">' + Core.money(m.sum) + '</span><span class="u">원</span></div>' +
+      '<p class="fx-cap">' + esc(mm) + '월 고정지출 <b>' + m.valid + '건</b> 전체' +
+      (m.calN ? ' · 그중 결제일이 있는 <b>' + m.calN + '건</b>을 달력에서 체크해요' : '') + '</p>');
+    if (m.calN) {
+      var seg = '';
+      for (d = 1; d <= m.dim; d++) {
+        var c0 = m.byDay[d]; if (!c0) continue;
+        for (i = 0; i < c0.n; i++) seg += '<i class="' + (c0.done ? 'on' : '') + '"></i>';
+      }
+      out.push('<div class="fx-bar">' + seg + '</div>' +
+        '<div class="fx-prog"><span>완료 <b>' + m.doneN + '</b> · 남은 <b>' + restN + '</b></span>' +
+        '<span class="pc">' + pct + '%</span></div>');
+    }
+    out.push('<div class="fx-dash"></div>');
+    if (m.calN && m.nextDay) {
+      var nc = m.byDay[m.nextDay];
+      var names = nc.items.map(function (p) { return p.f.item || '(항목 없음)'; });
+      var shown = names.slice(0, 3).join(' · ') + (names.length > 3 ? ' 외 ' + (names.length - 3) + '건' : '');
+      var dn = fxLeftDays(m.ym, m.nextDay), pill = dn <= 0 ? '오늘' : 'D-' + dn;
+      out.push('<div class="fx-next">다음 납부 ' + nc.n + '건 <span class="pill">' + esc(pill) + '</span> ' +
+        '<span class="nm">' + esc(shown) + '</span>' +
+        '<span class="when">' + esc(mm + '월 ' + fxDayLabel(m.ym, m.nextDay)) + '</span></div>');
+    } else if (m.calN) {
+      out.push('<div class="fx-next none">' + esc(mm) + '월 납부는 결제일이 모두 지나 완료됐어요</div>');
+    } else {
+      out.push('<div class="fx-next none">아직 결제일이 입력된 고정비가 없어요</div>');
+    }
+    if (m.noDay) out.push('<p class="hint">결제일이 없는 고정비 ' + m.noDay + '건은 달력에 표시되지 않아요. 결제일을 넣으면 그날부터 자동으로 체크돼요.</p>');
+    if (m.zeroN) out.push('<p class="hint">금액이 비어 있는 ' + m.zeroN + '건은 달력에서 빠져 있어요.</p>');
+    out.push('</div>');
+
+    /* --- 2. M월 납부 달력 --- */
+    var dow = '';
+    for (i = 0; i < 7; i++) dow += '<span class="fx-dow' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + DOW_KR[i] + '</span>';
+    var cells = [], lead = fxDow(yy, mo, 1);
+    for (i = 0; i < lead; i++) cells.push('<span class="fx-cell"></span>');
+    for (d = 1; d <= m.dim; d++) {
+      var c = m.byDay[d], w0 = fxDow(yy, mo, d);
+      var isToday = (m.ym === m.today.slice(0, 7)) && d === m.tDay;
+      var cls = 'fx-cell' + (w0 === 0 ? ' sun' : w0 === 6 ? ' sat' : '') +
+        (c ? ' has ' + (c.done ? 'done' : 'plan') : '') + (isToday ? ' today' : '') +
+        (c && ui.fixedDay === String(d) ? ' sel' : '');
+      var inner = '<span class="d">' + d + '</span>';
+      if (c) {
+        var dots = '';
+        for (i = 0; i < Math.min(3, c.n); i++) dots += '<i class="' + (c.done ? 'd' : 'p') + '"></i>';
+        inner += '<span class="fx-dots">' + dots + '</span>';
+      }
+      if (isToday) inner += '<span class="fx-cnt">오늘</span>';
+      else if (c && c.n >= 2) inner += '<span class="fx-cnt">' + c.n + '건</span>';
+      cells.push(c
+        ? '<button type="button" class="' + cls + ' tap" data-act="fxcalday" data-v="' + d + '" aria-label="' +
+          esc(mm + '월 ' + d + '일 ' + c.n + '건 ' + Core.money(c.sum) + '원 ' + (c.done ? '완료' : '예정')) + '">' + inner + '</button>'
+        : '<span class="' + cls + '">' + inner + '</span>');
+    }
+    var doneD = [], planD = [];
+    for (d = 1; d <= m.dim; d++) {
+      if (!m.byDay[d]) continue;
+      (m.byDay[d].done ? doneD : planD).push(d + '일');
+    }
+    var foot = '';
+    if (doneD.length && planD.length) foot = doneD.join(' · ') + '은 결제일이 지나 완료, ' + planD.join(' · ') + '은 아직이에요.';
+    else if (doneD.length) foot = doneD.join(' · ') + ' 결제일이 모두 지나 완료됐어요.';
+    else if (planD.length) foot = planD.join(' · ') + ' 납부가 남아 있어요.';
+    out.push('<div class="card fx-cal"><div class="fx-calhd"><span class="ttl">' + esc(mm) + '월 납부 달력</span>' +
+      '<span class="fx-legend"><span><i class="p"></i>예정</span><span><i class="d"></i>완료</span></span></div>' +
+      '<p class="fx-calsub">1일~말일' + (m.calN ? ' · 날짜를 누르면 그날 납부 항목이 보여요' : '') + '</p>' +
+      '<div class="fx-grid">' + dow + cells.join('') + '</div>' +
+      (foot ? '<p class="fx-calfoot">' + esc(foot) + '</p>' : ''));
+    /* 달력에서 고른 날의 납부 항목 (이름·금액) */
+    var sc = m.byDay[parseInt(ui.fixedDay || '', 10)];
+    if (sc) {
+      out.push('<div class="fx-daysel" id="fxDaySel"><div class="fx-daysel-hd"><b>' +
+        esc(mm + '월 ' + fxDayLabel(m.ym, sc.day)) + '</b>' +
+        '<span class="tag ' + (sc.done ? 'd' : 'p') + '">' + (sc.done ? '완료' : '예정') + '</span>' +
+        '<span class="sum">' + sc.n + '건 · ' + Core.money(sc.sum) + '원</span>' +
+        '<button type="button" class="x" data-act="fxcalday" data-v="' + sc.day + '" aria-label="닫기">✕</button></div>' +
+        sc.items.map(function (p) {
+          return '<div class="fx-drow"><i class="' + (sc.done ? 'd' : 'p') + '"></i>' +
+            '<span class="nm">' + esc(p.f.item || '(항목 없음)') + '</span>' +
+            '<span class="amt">' + Core.money(p.amount) + '</span></div>';
+        }).join('') + '</div>');
+    }
+    out.push('</div>');
+    return out.join('');
+  }
+
   function viewFixed() {
     var plan = sortFixedPlan(Core.fixedPlan(S, ui.ym)), out = [];
+    out.push(monthBar(ui.ym));
+    out.push(fixedLedgerCards());
     var sumF = 0, exN = 0, dupN = 0, addN = 0, zeroN = 0, zeroNo = 0, offN = 0;
     var dupTx = [], batchTx = null;
     plan.forEach(function (p) {
@@ -3268,8 +3423,14 @@
       histPush();                        /* 뒤로가기로 앞 탭에 돌아올 수 있게 한 칸 쌓기 */
       render();
     },
-    mon: function (v) { ui.ym = Core.addMonths(ui.ym, parseInt(v, 10)); ui.openCats = {}; ui.openMethods = {}; ui.openLimits = {}; ui.selDate = ''; ui.selWeek = null; render(); },
-    today: function () { ui.ym = Core.ymOf(Core.todayStr()); ui.openCats = {}; ui.openMethods = {}; ui.openLimits = {}; ui.selDate = ''; ui.selWeek = null; render(); },
+    mon: function (v) { ui.ym = Core.addMonths(ui.ym, parseInt(v, 10)); ui.openCats = {}; ui.openMethods = {}; ui.openLimits = {}; ui.selDate = ''; ui.selWeek = null; ui.fixedDay = ''; render(); },
+    today: function () { ui.ym = Core.ymOf(Core.todayStr()); ui.openCats = {}; ui.openMethods = {}; ui.openLimits = {}; ui.selDate = ''; ui.selWeek = null; ui.fixedDay = ''; render(); },
+    /* 납부 달력에서 날짜를 누르면 그날 납부 항목을 달력 바로 아래에 보여 줍니다(다시 누르면 접힘) */
+    fxcalday: function (v) {
+      var d = String(v || '');
+      ui.fixedDay = (ui.fixedDay === d ? '' : d);
+      renderKeep('#fxDaySel');
+    },
     /* 거래 탭: 한달 달력 ↔ 내역 목록 */
     listseg: function (v) { ui.listView = v; render(); },
     /* 요약 '이번 달 수입' 카드를 누르면 그 달 수입 내역을 한 번에 (거래 탭 · 내역 목록 · 수입만) */

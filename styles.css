@@ -988,3 +988,116 @@ body.perf-mode nav.bottom button.nav.on{color:#2E2422;background:#FEE8EF;border:
   .pf-val{font-size:14.5px}
   .pf-pill{font-size:12.5px}
 }
+
+/* ============================================================
+   고정지출 장부 (v48) — '확인된 고정지출' 요약 + 'M월 납부 달력'
+   시안(work/budget-fixed-mockup.png) 승인본을 그대로 옮겼습니다.
+   · 12-16 은혜님 "월급 리셋일은 필요 없다" → 월급날 리셋 문구·민트 강조·월급 배지는 없습니다.
+   ============================================================ */
+/* 큰 금액의 숫자만 깔끔한 산세리프로 — Noto Sans KR 라틴·숫자 서브셋(SIL OFL 1.1)을
+   파일로 넣어 인터넷이 없어도 어느 기기에서든 같은 모양으로 보입니다. */
+@font-face{
+  font-family:'FxNum';
+  src:url('fonts/nskr-latin.woff2') format('woff2');
+  font-weight:100 900;
+  font-style:normal;
+  font-display:swap;
+}
+/* ---------- 1. 확인된 고정지출 ---------- */
+.fx-sum{position:relative;padding:17px 15px 15px;overflow:hidden}
+.fx-sum:before{content:'';position:absolute;left:0;right:0;top:0;height:3px;
+  background:linear-gradient(90deg,#D98D7B,#C9705F 45%,rgba(201,112,95,0))}
+.fx-hd{display:flex;align-items:center;gap:7px}
+.fx-hd .ttl{font-size:15px;font-weight:800;letter-spacing:-.3px;color:var(--ink)}
+.fx-bd{display:inline-block;font-size:9.5px;font-weight:800;letter-spacing:-.2px;line-height:1.5;
+  color:#96483A;background:#F7E3DD;border-radius:999px;padding:1.5px 7px;white-space:nowrap}
+.fx-hd .dt{margin-left:auto;font-size:11px;font-weight:700;color:var(--ink3);
+  font-variant-numeric:tabular-nums;letter-spacing:-.2px;white-space:nowrap}
+.fx-rule{margin-top:10px;font-size:11.5px;line-height:1.7;color:var(--ink2);letter-spacing:-.3px;word-break:keep-all}
+.fx-rule b{font-weight:800;color:#3F6B50;letter-spacing:-.3px}
+/* 큰 금액만 깔끔한 산세리프(숫자 정렬) — ₩·원 은 앱 글씨 그대로 */
+.fx-amt{display:flex;align-items:baseline;gap:3px;margin:12px 0 0;letter-spacing:-.8px}
+.fx-amt .n{font-family:'FxNum','Noto Sans KR',system-ui,-apple-system,sans-serif!important;
+  font-size:39px;font-weight:700;color:#26312B;line-height:1.02;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}
+.fx-amt .w{font-family:'HPFont','KyoboHandwriting2019','Noto Sans KR',sans-serif!important;
+  font-size:16px;font-weight:600;color:var(--ink2);letter-spacing:0;margin-right:1px}
+.fx-amt .u{font-family:'HPFont','KyoboHandwriting2019','Noto Sans KR',sans-serif!important;
+  font-size:12.5px;font-weight:600;color:var(--ink3);letter-spacing:0;margin-left:2px}
+.fx-cap{margin:5px 0 0;font-size:10px;font-weight:700;color:var(--ink3);letter-spacing:-.2px;word-break:keep-all}
+.fx-cap b{font-weight:800;color:var(--ink2)}
+.fx-bar{display:flex;gap:3px;height:9px;margin:12px 0 7px}
+.fx-bar i{flex:1;border-radius:99px;background:#EFE8DA;min-width:0}
+.fx-bar i.on{background:linear-gradient(180deg,#7FAD8F,#4E7A5C)}
+.fx-prog{display:flex;align-items:baseline;gap:6px;font-size:11.5px;font-weight:800;color:var(--ink2);letter-spacing:-.2px}
+.fx-prog b{font-weight:800;color:var(--ink)}
+.fx-prog .pc{margin-left:auto;font-size:12.5px;font-weight:800;color:var(--ink3);font-variant-numeric:tabular-nums}
+.fx-dash{border-top:1px dashed #E4DDCC;margin:13px 0 11px}
+.fx-next{font-size:12px;font-weight:700;color:var(--ink2);letter-spacing:-.3px;line-height:1.45;word-break:keep-all}
+.fx-next .pill{display:inline-block;font-size:9.5px;font-weight:800;color:#96483A;
+  background:#FDF1EC;border:1px solid #EFD7CE;border-radius:999px;padding:0 6px;line-height:1.5;
+  vertical-align:1px;margin:0 3px}
+.fx-next .nm{color:#A85C49;font-weight:800;letter-spacing:-.3px}
+.fx-next .when{display:block;margin-top:3px;font-size:11px;font-weight:700;color:var(--ink3);
+  font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+.fx-next.none{font-size:11.5px;color:var(--ink3);font-weight:700}
+
+/* ---------- 2. M월 납부 달력 ---------- */
+.fx-cal{padding:14px 11px 13px}
+.fx-calhd{display:flex;align-items:center;gap:7px;padding:0 3px}
+.fx-calhd .ttl{font-size:14px;font-weight:800;letter-spacing:-.4px;color:var(--ink)}
+.fx-legend{margin-left:auto;display:flex;align-items:center;gap:9px;font-size:10px;font-weight:700;color:var(--ink3)}
+.fx-legend span{display:inline-flex;align-items:center;gap:3px}
+.fx-legend i{width:5.5px;height:5.5px;border-radius:50%;display:block}
+.fx-legend i.p{background:#C9705F}
+.fx-legend i.d{background:#4E7A5C}
+.fx-calsub{margin:3px 3px 8px;font-size:10px;font-weight:700;color:var(--ink3);letter-spacing:-.2px;word-break:keep-all}
+.fx-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.fx-dow{text-align:center;font-size:9.5px;font-weight:800;color:var(--ink3);padding:0 0 3px;letter-spacing:-.2px}
+.fx-dow.sun{color:#C9705F}
+.fx-dow.sat{color:#5C7C9A}
+.fx-cell{position:relative;height:52px;border-radius:12px;display:flex;flex-direction:column;
+  align-items:center;justify-content:flex-start;padding:6px 1px 0;gap:2.5px;min-width:0;
+  border:1px solid transparent;background:none;font-family:inherit;color:inherit}
+.fx-cell .d{font-size:11px;font-weight:800;color:var(--ink2);line-height:1;font-variant-numeric:tabular-nums}
+.fx-cell.sun .d{color:#C0705F}
+.fx-cell.sat .d{color:#5C7C9A}
+.fx-cell.has{background:#FDF8EC;border-color:#F2E8D5}
+.fx-cell.has.tap{cursor:pointer;transition:transform .12s ease}
+.fx-cell.has.tap:active{transform:scale(.97)}
+.fx-cell.has.tap:focus-visible{outline:2px solid var(--sage2);outline-offset:1px}
+.fx-cell.today{background:#2E3A33;border-color:#2E3A33;box-shadow:0 6px 14px -8px rgba(38,54,44,.9)}
+.fx-cell.today .d{color:#FFFDF6}
+.fx-cell.sel{box-shadow:0 0 0 2px #6E9A7B inset}
+.fx-cell.today.sel{box-shadow:0 6px 14px -8px rgba(38,54,44,.9),0 0 0 2px #BFD9C7 inset}
+.fx-dots{display:flex;align-items:center;gap:2px;height:6px}
+.fx-dots i{width:6px;height:6px;border-radius:50%;display:block}
+.fx-dots i.p{background:#C06A58}
+.fx-dots i.d{background:#4E7A5C}
+.fx-cell.today .fx-dots i.p{background:#F0B3A4}
+.fx-cell.today .fx-dots i.d{background:#BFD4C6}
+.fx-cnt{font-size:9px;font-weight:800;color:#9A8F7C;line-height:1.1;letter-spacing:-.2px}
+.fx-cell.done .fx-cnt{color:#5C8268}
+.fx-cell.today .fx-cnt{color:#BFD4C6}
+.fx-calfoot{margin:9px 3px 0;font-size:10px;font-weight:700;color:var(--ink3);letter-spacing:-.2px;word-break:keep-all}
+/* 달력에서 고른 날의 납부 항목 */
+.fx-daysel{margin:9px 3px 0;padding:9px 11px 10px;border:1px solid #E4DCC8;border-radius:13px;background:#FFFCF4}
+.fx-daysel-hd{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;color:var(--ink)}
+.fx-daysel-hd .tag{font-size:9.5px;font-weight:800;border-radius:999px;padding:1px 6px;line-height:1.5}
+.fx-daysel-hd .tag.d{color:#2F5741;background:#DCEFE3}
+.fx-daysel-hd .tag.p{color:#96483A;background:#F7E3DD}
+.fx-daysel-hd .sum{margin-left:auto;font-size:10.5px;font-weight:700;color:var(--ink3);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.fx-daysel-hd .x{flex:0 0 auto;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
+  font-size:9.5px;color:var(--ink3);background:#F2EDE3}
+.fx-drow{display:flex;align-items:center;gap:6px;padding-top:6px;font-size:11.5px}
+.fx-drow i{width:5px;height:5px;border-radius:50%;flex:0 0 auto;display:block}
+.fx-drow i.p{background:#C06A58}
+.fx-drow i.d{background:#4E7A5C}
+.fx-drow .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:var(--ink2)}
+.fx-drow .amt{margin-left:auto;font-weight:800;color:var(--ink);font-size:12px;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:359px){
+  .fx-amt .n{font-size:34px;letter-spacing:-1.2px}
+  .fx-cell{height:48px;padding-top:5px;gap:2px}
+  .fx-cell .d{font-size:10.5px}
+}
