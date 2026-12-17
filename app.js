@@ -1489,7 +1489,7 @@
         var anchor = left ? 'end' : 'start';
         var pcFill = n.dash ? '#A85544' : '#77857B';
         var val = mode === 'amt' ? flowCompact(n.v) : (pm[n.id] + '%');
-        if (left || n.h < BIG) {
+        if ((left && n.id !== 'left') || n.h < BIG) {
           G.texts.push({
             x: x, y: n.cy + 3.2 * FS, anchor: anchor, halo: true, parts: [
               { t: left ? flowShort(n.name) : n.name, size: nmS, weight: 700, fill: n.dash ? '#A85544' : '#2C3630' },
@@ -1499,8 +1499,10 @@
           return;
         }
         var big = (ci === 1 || ci === 2);
+        /* 잔액은 넓은 띠라 %와 함께 금액을 같이 적어 둡니다 (금액 모드는 금액만) */
+        var val2 = (n.id === 'left' && mode === 'pct') ? val + ' · ' + Core.money(n.v) + '원' : val;
         G.texts.push({ x: x, y: n.cy - 1.8 * FS, anchor: anchor, halo: true, parts: [{ t: n.name, size: big ? nmB : nmS, weight: big ? 800 : 700, fill: n.dash ? '#A85544' : '#2C3630' }] });
-        G.texts.push({ x: x, y: n.cy + 9 * FS, anchor: anchor, halo: true, parts: [{ t: val, size: big ? pcB : pcS, weight: 700, fill: pcFill }] });
+        G.texts.push({ x: x, y: n.cy + 9 * FS, anchor: anchor, halo: true, parts: [{ t: val2, size: big ? pcB : pcS, weight: 700, fill: pcFill }] });
       });
     });
     return G;
