@@ -729,8 +729,9 @@ nav.bottom .ic svg{display:block}
 .haru-foot b{font-weight:800;color:#454F48;font-variant-numeric:tabular-nums}
 .haru-foot b.pc{color:#C0553A}
 .haru-edit{
-  width:26px;height:26px;flex:0 0 auto;border-radius:9px;display:grid;place-items:center;
-  background:#fff;border:1px solid #EFE3D6;color:#8A7A6C;font-size:12px;line-height:1;
+  flex:0 0 auto;display:flex;align-items:center;gap:3px;height:26px;padding:0 9px 0 7px;
+  border-radius:999px;background:#fff;border:1px solid #EFE3D6;color:#8A7A6C;
+  font-size:10.5px;font-weight:800;letter-spacing:-.3px;line-height:1;white-space:nowrap;
 }
 .haru-edit:active{transform:scale(.94)}
 .haru-edit .ico{display:block}
@@ -1100,4 +1101,75 @@ body.perf-mode nav.bottom button.nav.on{color:#2E2422;background:#FEE8EF;border:
   .fx-amt .n{font-size:34px;letter-spacing:-1.2px}
   .fx-cell{height:48px;padding-top:5px;gap:2px}
   .fx-cell .d{font-size:10.5px}
+}
+
+/* ============================================================
+   💸 돈의 흐름 (생키) — 요약 · '핵심 루틴' 바로 위  (v49)
+   2026-12-17 은혜님 확정 시안(work/budget-money-flow-mockup.png) 그대로
+   · 금액/비율 칩 · 깜짝지출 토글 · 표시할 항목 칩 · 넓게 보기 · 이미지 저장
+   ============================================================ */
+.xflow{padding:13px 12px 12px;overflow:hidden}
+.xflow h2{margin-bottom:8px}
+.xf-chips{display:flex;gap:6px;margin:0;padding:0 1px}
+.xf-c{display:flex;align-items:center;gap:3px;height:30px;padding:0 12px;border-radius:999px;
+  background:#F1EDE3;color:var(--ink2);font-size:12px;font-weight:800;letter-spacing:-.2px;white-space:nowrap}
+.xf-c.on{background:linear-gradient(160deg,#D9EFE2,#BFE3CE);color:#2F5741;
+  box-shadow:0 4px 10px -6px rgba(60,110,80,.5)}
+.xf-c:active{transform:scale(.96)}
+.xf-hint{margin:7px 2px 0;font-size:10.5px;color:var(--ink3);letter-spacing:-.2px;word-break:keep-all}
+.xf-hint b{color:var(--sage2);font-weight:800}
+.xf-tog{display:flex;align-items:center;gap:8px;margin:10px 2px 0}
+.xf-tog span{font-size:12px;font-weight:800;color:var(--ink);letter-spacing:-.3px}
+.xf-sw{margin-left:auto;width:42px;height:24px;border-radius:999px;background:#E3DED2;position:relative;
+  flex:0 0 auto;transition:background .16s}
+.xf-sw:after{content:'';position:absolute;top:2.5px;left:2.5px;width:19px;height:19px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 3px rgba(60,72,63,.25);transition:left .16s,right .16s}
+.xf-sw.on{background:linear-gradient(160deg,#8FBF9F,#5E9070)}
+.xf-sw.on:after{left:auto;right:2.5px}
+.xf-fig{background:#FFFDF8;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);
+  padding:10px 8px 5px;margin:9px 0 0;position:relative;overflow:hidden}
+.xf-fig:before{content:'';position:absolute;left:0;right:0;top:0;height:3px;
+  background:linear-gradient(90deg,#8FBF9F,#DCEFE3 38%,#F4D9D1 70%,#F4D9D100)}
+.xf-fig.wide{padding:10px 8px}
+.xf-svg{display:block;width:100%;height:auto;overflow:visible;font-family:inherit}
+.xf-svg text{letter-spacing:-.2px}
+.xf-halo{paint-order:stroke;stroke:#FFFDF8;stroke-width:2.8px;stroke-linejoin:round}
+.xf-scroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.xf-cap{margin:7px -12px 0;padding:8px 12px 9px;border-top:1px dashed #EDE7DA;font-size:10.5px;
+  line-height:1.6;color:var(--ink3);letter-spacing:-.2px;background:#FFFCF4}
+.xf-cap p{margin:0}
+.xf-cap .l1 b{color:#A85544;font-weight:800}
+.xf-cap .l1 b.ok{color:var(--sage)}
+.xf-cap .l2{margin-top:3px;font-size:10px;color:#A9A292}
+.xf-show{margin:11px 0 0;padding:0 2px}
+.xf-show .hd{display:flex;align-items:center;margin-bottom:7px}
+.xf-show .t{font-size:12px;font-weight:800;color:var(--ink2)}
+.xf-show .a{margin-left:auto;font-size:10.5px;font-weight:800;color:var(--ink3)}
+.xf-show .fch{display:flex;flex-wrap:wrap;gap:5px}
+.xf-k{display:flex;align-items:center;gap:5px;height:26px;padding:0 9px 0 7px;border-radius:999px;
+  background:#FFFDF8;border:1px solid var(--line);font-size:10.5px;font-weight:700;color:var(--ink);
+  letter-spacing:-.3px;box-shadow:0 1px 2px rgba(60,72,63,.04)}
+.xf-k i{width:7px;height:7px;border-radius:3px;flex:0 0 auto}
+.xf-k span{color:var(--ink3);font-size:9.5px}
+.xf-k.off{opacity:.4;text-decoration:line-through}
+.xf-k:active{transform:scale(.96)}
+.xf-acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:7px;margin:12px 0 0}
+.xf-acts button{display:flex;align-items:center;justify-content:center;gap:4px;height:37px;border-radius:12px;
+  background:#FFFDF8;border:1px solid var(--line);box-shadow:var(--shadow);font-size:10.5px;font-weight:800;
+  color:var(--ink2);letter-spacing:-.3px}
+.xf-acts button.pri{background:linear-gradient(160deg,#F4FAF5,#E4F3EA);border-color:#D7E6DC;color:#2F5741}
+.xf-acts button .ico{opacity:.85}
+.xf-acts button:active{transform:scale(.97)}
+.xf-empty{padding:18px 6px;text-align:center;font-size:11.5px;color:var(--ink3);background:#FFFDF8;
+  border:1px dashed var(--line);border-radius:14px;margin:9px 0 0;word-break:keep-all}
+.xf-mbar{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.xf-mbar b{font-size:13px;font-weight:800;color:var(--ink)}
+.xf-arrow{width:30px;height:30px;border-radius:10px;background:#fff;border:1px solid var(--line);
+  color:var(--ink2);display:grid;place-items:center;font-size:10px}
+.xf-arrow:first-child{margin-right:auto}
+.xf-arrow:last-child{margin-left:auto}
+.sheetwrap.xfwide .sheetbody{padding-top:2px}
+@media (max-width:359px){
+  .xf-c{height:28px;padding:0 10px;font-size:11px}
+  .xf-acts button{font-size:9.5px;height:35px}
 }

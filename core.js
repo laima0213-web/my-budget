@@ -569,6 +569,118 @@ var Core = (function () {
     };
   }
 
+  /* ---------- 💸 돈의 흐름 (생키 다이어그램) ----------
+     그 달 장부에 적힌 '실제 거래'만으로  유입 → 지출 → 고정/변동 → 분류  흐름을 만듭니다.
+       · 유입  = 수입 거래 합계 (이체는 빼요 — 내 계좌끼리 옮긴 돈)
+       · 지출  = 분류별 합계 (catSummary 와 같은 기준: 지출 + 할부)
+       · 고정/변동 = 그 달 거래에 실제로 들어간 고정비(fixedPlan 의 dup)를 고정,
+                     나머지를 변동으로 나눕니다 (요약 '오늘 남은 돈'의 고정비 빼고와 같은 판정).
+                     고정비를 아직 장부에 넣지 않은 달은 고정 0원 → 변동 지출 하나로 보입니다.
+       · 수입 < 지출 이면 '부족'(적자), 수입 > 지출 이면 '잔액'(흑자)이 흐름에 붙습니다.
+     opts.hidden     : 숨길 잎 키 {key:1} — 화면의 '표시할 항목' 칩
+     opts.noSurprise : true 면 '깜짝지출' 분류를 빼고 계산 */
+  function moneyFlow(S, ym, opts) {
+    opts = opts || {};
+    var st = stats(S, ym), i;
+    var income = num(st.income);
+
+    /* 고정비 → 그 달 거래에 실제로 들어간 금액을 분류별로 (일괄 묶음 1건은 항목별로 나눠 담기) */
+    var plan = fixedPlan(S, ym);
+    var fixByCat = {}, fixSeen = {}, batchUsed = {}, planTotal = 0;
+    for (i = 0; i < plan.length; i++) {
+      var p = plan[i];
+      planTotal += Math.max(0, num(p.amount));
+      if (!p.dup || !p.dupTx) continue;
+      var tt = p.dupTx, ta = Math.abs(num(tt.amount));
+      if (!(ta > 0)) continue;
+      var cat = (p.f && p.f.cat) ? String(p.f.cat) : String(tt.cat || '');
+      if (tt.fixedIds && tt.fixedIds.length > 1) {
+        /* '고정비 (N건)' 묶음 1건 — 항목 금액만큼만 나눠 담아 거래 금액을 넘지 않게 */
+        var bk = tt.id || 'batch', bu = num(batchUsed[bk]);
+        var give = Math.min(num(p.amount), Math.max(0, ta - bu));
+        batchUsed[bk] = bu + give;
+        if (give > 0) fixByCat[cat] = num(fixByCat[cat]) + give;
+      } else {
+        var tk = tt.id || ('#' + i);
+        if (fixSeen[tk]) continue;
+        fixSeen[tk] = 1;
+        fixByCat[cat] = num(fixByCat[cat]) + ta;
+      }
+    }
+
+    /* 분류별 잎 — 설정에 없는 분류도 그대로, '식비'로 시작하는 분류가 2개 이상이면 '식비' 한 칸으로 묶기 */
+    var rows = catSummary(S, ym, { all: true }).filter(function (r) { return num(r.now) > 0; });
+    var hasSurprise = rows.some(function (r) { return r.name === '깜짝지출' && num(r.now) > 0; });
+    if (opts.noSurprise) rows = rows.filter(function (r) { return r.name !== '깜짝지출'; });
+    var isFood = function (r) { return r.name.indexOf('식비') === 0 && !r.unknown; };
+    var food = rows.filter(isFood), list = [];
+    if (food.length >= 2) {
+      var fsum = 0, fnames = [];
+      food.forEach(function (r) { fsum += num(r.now); fnames.push(r.name); });
+      list.push({ key: '__food__', name: '식비', now: fsum, members: fnames });
+    } else {
+      food.forEach(function (r) { list.push({ key: r.name, name: r.name, now: num(r.now), members: [r.name] }); });
+    }
+    rows.forEach(function (r) {
+      if (food.length >= 2 && isFood(r)) return;
+      list.push({ key: r.name, name: r.name, now: num(r.now), members: [r.name] });
+    });
+    list.forEach(function (L) {
+      var fv = 0;
+      L.members.forEach(function (m) { fv += num(fixByCat[m]); });
+      L.fixed = Math.min(L.now, fv);          /* 거래 금액보다 큰 고정비가 잡히지 않게 */
+    });
+    list.sort(function (a, b) { return b.now - a.now || (a.name < b.name ? -1 : 1); });
+
+    var expenseAll = 0;
+    list.forEach(function (L) { expenseAll += L.now; });
+    /* 주요 분류만 잎으로 (3% 이상 · 9칸까지) — 나머지 소액은 '기타' 한 칸에 모읍니다 */
+    var keep = [], small = [];
+    list.forEach(function (L) {
+      if (expenseAll > 0 && L.now / expenseAll >= 0.03 && keep.length < 9) keep.push(L);
+      else small.push(L);
+    });
+    if (small.length === 1) keep.push(small.pop());
+    if (small.length >= 2) {
+      var etcName = list.some(function (L) { return L.name === '기타'; }) ? '그 밖' : '기타';
+      var eg = { key: '__etc__', name: etcName, now: 0, fixed: 0, members: [] };
+      small.forEach(function (L) {
+        eg.now += L.now; eg.fixed += L.fixed;
+        L.members.forEach(function (m) { if (eg.members.indexOf(m) < 0) eg.members.push(m); });
+      });
+      keep.push(eg);
+    }
+
+    var hid = opts.hidden || {};
+    var leaves = keep.filter(function (L) { return !hid[L.key]; });
+    var expense = 0, fixed = 0;
+    leaves.forEach(function (L) { expense += L.now; fixed += L.fixed; });
+    var variable = Math.max(0, expense - fixed);
+
+    /* 수입원 — 금액 큰 둘 + 나머지는 '기타 수입' 한 칸 */
+    var src = [], byName = {};
+    txOf(S, ym).forEach(function (t) {
+      if (t.kind !== '수입') return;
+      var nm = String(t.cat || t.item || '수입');
+      if (!byName[nm]) { byName[nm] = { key: 'in:' + nm, name: nm, v: 0 }; src.push(byName[nm]); }
+      byName[nm].v += num(t.amount);
+    });
+    src = src.filter(function (s) { return s.v > 0; }).sort(function (a, b) { return b.v - a.v; });
+    if (src.length > 3) {
+      var gs = { key: 'in:__etc__', name: '기타 수입', v: 0 };
+      src.slice(2).forEach(function (s) { gs.v += s.v; });
+      src = src.slice(0, 2).concat([gs]);
+    }
+
+    var kind = expense > income ? 'deficit' : (expense < income ? 'surplus' : 'even');
+    return {
+      ym: ym, income: income, expense: expense, fixed: fixed, variable: variable,
+      total: Math.max(income, expense), kind: kind, gap: Math.abs(income - expense),
+      sources: src, leaves: leaves, hasSurprise: hasSurprise,
+      planTotal: planTotal, fixedEntered: fixed > 0
+    };
+  }
+
   /* ---------- 표 내보내기용 ---------- */
   function monthRows(S, ym) {
     var list = txOf(S, ym).slice();
@@ -586,7 +698,7 @@ var Core = (function () {
     assetMonths: assetMonths, assetRow: assetRow, assetSeries: assetSeries, latestNetWorth: latestNetWorth,
     issues: issues, fixedPlan: fixedPlan, fixedAmountForYm: fixedAmountForYm, amortK: amortK,
     monthRows: monthRows, monthCalendar: monthCalendar, noSpend: noSpend,
-    haruchi: haruchi
+    haruchi: haruchi, moneyFlow: moneyFlow
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Core;
