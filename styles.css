@@ -728,10 +728,15 @@ nav.bottom .ic svg{display:block}
 .haru-foot .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .haru-foot b{font-weight:800;color:#454F48;font-variant-numeric:tabular-nums}
 .haru-foot b.pc{color:#C0553A}
+/* 2026-12-17 은혜님 "예산수정은어디있어." — '이번 달 예산' 줄과 그 오른쪽 '✎ 예산 수정' (예산 값은 그대로) */
+.haru-bud{display:flex;align-items:center;gap:6px;margin-top:10px;padding-top:9px;border-top:1px dashed #F0E1D0}
+.haru-bud .t{font-size:11.5px;color:#7A877E;letter-spacing:-.2px;font-variant-numeric:tabular-nums;min-width:0}
+.haru-bud .t b{font-weight:800;color:#454F48}
+.haru-bud .haru-edit{margin-left:auto}
 .haru-edit{
-  flex:0 0 auto;display:flex;align-items:center;gap:3px;height:26px;padding:0 9px 0 7px;
-  border-radius:999px;background:#fff;border:1px solid #EFE3D6;color:#8A7A6C;
-  font-size:10.5px;font-weight:800;letter-spacing:-.3px;line-height:1;white-space:nowrap;
+  flex:0 0 auto;display:flex;align-items:center;gap:3px;height:27px;padding:0 11px 0 9px;
+  border-radius:999px;background:linear-gradient(160deg,#FBEFE4,#F6E1CE);border:1px solid #EFD8C2;color:#8A5A3E;
+  font-size:11px;font-weight:800;letter-spacing:-.3px;line-height:1;white-space:nowrap;
 }
 .haru-edit:active{transform:scale(.94)}
 .haru-edit .ico{display:block}
@@ -1135,6 +1140,24 @@ body.perf-mode nav.bottom button.nav.on{color:#2E2422;background:#FEE8EF;border:
 .xf-svg text{letter-spacing:-.2px}
 .xf-halo{paint-order:stroke;stroke:#FFFDF8;stroke-width:2.8px;stroke-linejoin:round}
 .xf-scroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+/* 2026-12-17 은혜님 "하나씩 누를때마다 금액연결" — 그린 바로 아래 '선택한 항목' 카드 */
+.xf-sel{margin:8px 0 0;padding:9px 11px 10px;border-radius:14px;border:1px solid #D9E7DD;
+  background:linear-gradient(160deg,#F6FBF7,#EDF6F0);box-shadow:0 1px 2px rgba(60,72,63,.05)}
+.xf-sel .l1{display:flex;align-items:center;gap:5px}
+.xf-sel .lb{flex:0 0 auto;font-size:10px;font-weight:800;color:#6E8577;letter-spacing:-.2px}
+.xf-sel .nm{display:flex;align-items:center;gap:5px;min-width:0;font-size:12.5px;font-weight:800;color:#243028;letter-spacing:-.3px}
+.xf-sel .nm i{width:8px;height:8px;border-radius:3px;flex:0 0 auto}
+.xf-sel .x{margin-left:auto;flex:0 0 auto;width:22px;height:22px;border-radius:8px;background:#fff;border:1px solid #DDE8E0;
+  color:#7E8F84;font-size:10px;font-weight:800;display:grid;place-items:center}
+.xf-sel .l2{display:flex;align-items:baseline;gap:7px;margin-top:3px;flex-wrap:wrap}
+.xf-sel .amt{font-size:16px;font-weight:800;color:#1F2B24;letter-spacing:-.5px;font-variant-numeric:tabular-nums;line-height:1.2}
+.xf-sel .amt small{font-size:10.5px;font-weight:700;margin-left:1px;color:#5E7268}
+.xf-sel .mt{font-size:10.5px;font-weight:700;color:#6E8577;font-variant-numeric:tabular-nums}
+.xf-sel .go{margin-left:auto;display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:999px;
+  background:#fff;border:1px solid #CFE1D5;color:#2F5741;font-size:11px;font-weight:800;letter-spacing:-.3px;white-space:nowrap}
+.xf-sel .go:active{transform:scale(.95)}
+.xf-sel .nt{margin:5px 0 0;font-size:9.5px;color:#8B9C91;letter-spacing:-.2px;word-break:keep-all}
+.xf-tip{margin:8px 2px 0;font-size:10px;color:var(--ink3);letter-spacing:-.2px;word-break:keep-all}
 .xf-cap{margin:7px -12px 0;padding:8px 12px 9px;border-top:1px dashed #EDE7DA;font-size:10.5px;
   line-height:1.6;color:var(--ink3);letter-spacing:-.2px;background:#FFFCF4}
 .xf-cap p{margin:0}

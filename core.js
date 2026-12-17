@@ -625,31 +625,28 @@ var Core = (function () {
       if (food.length >= 2 && isFood(r)) return;
       list.push({ key: r.name, name: r.name, now: num(r.now), members: [r.name] });
     });
+    /* 건수 — 2026-12-17 은혜님 "하나씩 누를때마다 금액연결" · 거래 탭 목록과 같은 기준(지출·할부) */
+    var cntByCat = {}, expenseCnt = 0, incomeCnt = 0;
+    txOf(S, ym).forEach(function (t) {
+      if (t.kind === '수입') incomeCnt++;
+      if (!OUTGOING[t.kind]) return;
+      expenseCnt++;
+      var cn = t.cat || '(분류 없음)';
+      cntByCat[cn] = num(cntByCat[cn]) + 1;
+    });
     list.forEach(function (L) {
       var fv = 0;
       L.members.forEach(function (m) { fv += num(fixByCat[m]); });
       L.fixed = Math.min(L.now, fv);          /* 거래 금액보다 큰 고정비가 잡히지 않게 */
+      L.cnt = 0;
+      L.members.forEach(function (m) { L.cnt += num(cntByCat[m]); });
     });
     list.sort(function (a, b) { return b.now - a.now || (a.name < b.name ? -1 : 1); });
 
-    var expenseAll = 0;
-    list.forEach(function (L) { expenseAll += L.now; });
-    /* 주요 분류만 잎으로 (3% 이상 · 9칸까지) — 나머지 소액은 '기타' 한 칸에 모읍니다 */
-    var keep = [], small = [];
-    list.forEach(function (L) {
-      if (expenseAll > 0 && L.now / expenseAll >= 0.03 && keep.length < 9) keep.push(L);
-      else small.push(L);
-    });
-    if (small.length === 1) keep.push(small.pop());
-    if (small.length >= 2) {
-      var etcName = list.some(function (L) { return L.name === '기타'; }) ? '그 밖' : '기타';
-      var eg = { key: '__etc__', name: etcName, now: 0, fixed: 0, members: [] };
-      small.forEach(function (L) {
-        eg.now += L.now; eg.fixed += L.fixed;
-        L.members.forEach(function (m) { if (eg.members.indexOf(m) < 0) eg.members.push(m); });
-      });
-      keep.push(eg);
-    }
+    /* 2026-12-17 은혜님 "기타로 하지말고 다 나눠줘" —
+       소액(3% 미만)을 '기타' 한 칸으로 묶던 규칙을 없애고, 이 달에 지출이 있는 분류를
+       모두 각각 한 칸으로 그립니다. (분류 이름이 정말 '기타'인 거래만 '기타'로 남습니다) */
+    var keep = list.slice();
 
     var hid = opts.hidden || {};
     var leaves = keep.filter(function (L) { return !hid[L.key]; });
@@ -662,13 +659,14 @@ var Core = (function () {
     txOf(S, ym).forEach(function (t) {
       if (t.kind !== '수입') return;
       var nm = String(t.cat || t.item || '수입');
-      if (!byName[nm]) { byName[nm] = { key: 'in:' + nm, name: nm, v: 0 }; src.push(byName[nm]); }
+      if (!byName[nm]) { byName[nm] = { key: 'in:' + nm, name: nm, v: 0, cnt: 0 }; src.push(byName[nm]); }
       byName[nm].v += num(t.amount);
+      byName[nm].cnt++;
     });
     src = src.filter(function (s) { return s.v > 0; }).sort(function (a, b) { return b.v - a.v; });
     if (src.length > 3) {
-      var gs = { key: 'in:__etc__', name: '기타 수입', v: 0 };
-      src.slice(2).forEach(function (s) { gs.v += s.v; });
+      var gs = { key: 'in:__etc__', name: '기타 수입', v: 0, cnt: 0 };
+      src.slice(2).forEach(function (s) { gs.v += s.v; gs.cnt += s.cnt; });
       src = src.slice(0, 2).concat([gs]);
     }
 
@@ -677,6 +675,7 @@ var Core = (function () {
       ym: ym, income: income, expense: expense, fixed: fixed, variable: variable,
       total: Math.max(income, expense), kind: kind, gap: Math.abs(income - expense),
       sources: src, leaves: leaves, hasSurprise: hasSurprise,
+      expenseCnt: expenseCnt, incomeCnt: incomeCnt,
       planTotal: planTotal, fixedEntered: fixed > 0
     };
   }
