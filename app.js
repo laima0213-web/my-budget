@@ -111,7 +111,9 @@
     wallet: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.2"/>',
     swap: '<path d="M4 9h13l-3-3"/><path d="M20 15H7l3 3"/>',
     pie: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M12 8V3a9 9 0 0 1 9 9h-5"/>',
-    pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14.5 5.5l4 4"/>'
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14.5 5.5l4 4"/>',
+    expand: '<path d="M9 4H4v5"/><path d="M15 20h5v-5"/><path d="M4 4l6 6"/><path d="M20 20l-6-6"/>',
+    share: '<path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>'
   };
   function ic(name, size, cls) {
     return '<svg class="ico ' + (cls || '') + '" viewBox="0 0 24 24" width="' + (size || 16) + '" height="' + (size || 16) +
@@ -192,6 +194,9 @@
     tab: 'summary', ym: Core.ymOf(Core.todayStr()), year: new Date().getFullYear(),
     trendSeg: 'year', catAll: false, q: '', fKind: '', fCat: '', fMethod: '',
     catNoSurprise: false,  /* '지출 분류별' 카드: false 깜짝지출 포함(기본) · true 깜짝지출 빼고 */
+    flowMode: 'pct',       /* 💸 돈의 흐름: 'pct' 비율(기본) · 'amt' 금액 */
+    flowNoSurprise: false, /* 💸 돈의 흐름: 깜짝지출 빼고 보기 (요약 분류별 토글과 별개) */
+    flowHidden: {},        /* 💸 돈의 흐름: '표시할 항목'에서 숨긴 잎 {key:1} */
     listView: 'cal',   // 거래 탭 기본 화면: 'cal' 한달 달력 / 'list' 내역 목록
     selDate: '', selWeek: null,   // 달력에서 고른 날짜 · 주 (달을 바꾸면 풀림)
     fixedDay: '',   // 고정비 탭 납부 달력에서 고른 날짜(일) — 달을 바꾸면 풀림
@@ -1122,6 +1127,9 @@
     if (!svEmpty && !cats.some(function (r) { return r.budget; })) out.push('<p class="hint">막대는 이번 달 지출 중 이 분류가 차지하는 비중이에요. 설정에서 분류별 월 예산을 넣으면 예산 사용률 막대로 바뀝니다.</p>');
     out.push('</div>');
 
+    /* 💸 돈의 흐름 — 2026-12-17 은혜님 지시: '요약' 탭에서 '핵심 루틴' 바로 위에 */
+    out.push(flowCard(ym));
+
     /* 🎯 핵심 루틴 한도 체크 — '지출 분류별' 카드 바로 아래 · '결제수단별 청구액' 카드 바로 위
        (2026-12-13 은혜님 지정: 분류 예산 사용률 바로 밑에서 핵심 루틴만 따로 다시 확인) */
     out.push(routineLimitCard(ym));
@@ -1188,7 +1196,8 @@
     out.push('<div class="haru-bar"><i class="' + (h.pct > 1 ? 'over' : '') + '" style="width:' + pct.toFixed(1) + '%"></i></div>');
     out.push('<div class="haru-foot"><span class="t">예산 <b>' + Core.money(h.budget) + '원</b> 중 <b class="pc">' +
       Core.pct(pctShow, 0) + '</b> · ' + spendLb + ' <b>' + Core.money(h.spent) + '원</b></span>' +
-      '<button class="haru-edit" data-act="monthbudget" aria-label="이번 달 예산 수정">' + ic('pencil', 13) + '</button></div>');
+      /* 2026-12-17 은혜님 "내가 수정할 수 있게 해줘" — 눈에 띄는 '예산 수정' 단추로 (예전엔 연필만) */
+      '<button class="haru-edit" data-act="monthbudget" aria-label="이번 달 예산 수정">' + ic('pencil', 12) + '예산 수정</button></div>');
     out.push('<p class="haru-hint">남은 ' + h.daysLeft + '일(오늘 포함) · 하루치 = 어제까지 남은 예산 ÷ 남은 날짜</p>');
     out.push('</div>');
     return out.join('');
@@ -1284,6 +1293,535 @@
   }
   function rlimAmount(used, lim) {
     return '<span class="amt num">' + Core.money(used) + ' <i>/ ' + Core.money(lim) + '</i></span>';
+  }
+
+  /* ============================================================
+     💸 돈의 흐름 (생키 다이어그램) — 요약 · '핵심 루틴 한도 체크' 바로 위
+     ------------------------------------------------------------
+     2026-12-17 은혜님이 확정한 시안(work/budget-money-flow-mockup.png)대로
+     그 달 장부로  유입 → 지출 → 고정/변동 → 분류  흐름을 그립니다.
+       · + 금액 / ✓ 비율 전환   · 깜짝지출 빼고 보기   · 표시할 항목(칩)
+       · 넓게 보기(가로로 보기)   · 이미지 저장(PNG)   · 공유하기
+     계산은 core.js 의 Core.moneyFlow 가 맡고, 여기서는 그림 위치만 정합니다.
+     ============================================================ */
+  var FLOW_SRC_COLORS = ['#6FAE8B', '#7BA4CE', '#C9A063', '#A08CB8'];
+  var FLOW_COL = { income: '#4CA98C', def: '#CE7B67', spend: '#2E7A67', fixed: '#79B396', variable: '#D2A25E', left: '#8FA8A0' };
+  var FLOW_SHORT = {
+    '식비': '식비', '깜짝지출': '깜짝지출', '잡화소모': '잡화소모', '반려동물': '반려동물',
+    'OTT': 'OTT', '보험': '보험', '기타': '기타', '그 밖': '그 밖', '잔액': '잔액',
+    '대출이자.세금': '대출이자', '학원,교재비': '학원교재', '관리비,통신비,정수기': '관리비',
+    '경조사비,모임회비': '경조사', '문화생활.여행': '문화여행', '헤어뷰티.패션': '뷰티패션',
+    '교통,주유': '교통주유', '가구,가전': '가구가전', '병원,약국': '병원약국',
+    '식비(배달외식)': '배달외식', '식비(식재료)': '식재료', '식비(간식)': '간식'
+  };
+  function flowShort(nm) {
+    var s = String(nm || '');
+    if (FLOW_SHORT[s]) return FLOW_SHORT[s];
+    return donutShortName(s);
+  }
+  /* 흰색으로 톤 다운 (시안과 같은 파스텔 리본) */
+  function flowMix(hex, w) {
+    var n = parseInt(String(hex).replace('#', ''), 16);
+    var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    function f(c) { return Math.round(c + (255 - c) * w); }
+    return 'rgb(' + f(r) + ',' + f(g) + ',' + f(b) + ')';
+  }
+  function flowN(v) { return Math.round(v * 10) / 10; }
+  /* 그림 안 금액은 짧게 — 185만 · 1.2억 */
+  function flowCompact(v) {
+    v = Math.round(Core.num(v));
+    if (v >= 100000000) return (v / 100000000).toFixed(1).replace(/\.0$/, '') + '억';
+    if (v >= 1000000) return Math.round(v / 10000) + '만';
+    if (v >= 10000) return (v / 10000).toFixed(1).replace(/\.0$/, '') + '만';
+    return Core.money(v);
+  }
+  function flowFontFamily() {
+    try { return getComputedStyle(document.body).fontFamily || "'KyoboHandwriting2019','Noto Sans KR',sans-serif"; }
+    catch (e) { return "'KyoboHandwriting2019','Noto Sans KR',sans-serif"; }
+  }
+
+  /* 이 달 흐름 데이터 (+ 잎 색 — 숨겨도 색이 바뀌지 않게 전체 목록 기준으로 먼저 정함) */
+  function flowData(ym) {
+    var all = Core.moneyFlow(S, ym, { noSurprise: !!ui.flowNoSurprise });
+    var ci = 0;
+    all.leaves.forEach(function (L) {
+      L.color = (L.key === '__food__') ? DONUT_FOOD : DONUT_COLORS[ci++ % DONUT_COLORS.length];
+    });
+    var allExpense = 0;
+    all.leaves.forEach(function (L) { allExpense += L.now; });
+    var f = Core.moneyFlow(S, ym, { hidden: ui.flowHidden, noSurprise: !!ui.flowNoSurprise });
+    var colorOf = {};
+    all.leaves.forEach(function (L) { colorOf[L.key] = L.color; });
+    f.allLeaves = all.leaves;
+    f.allExpense = allExpense;
+    f.allTotal = Math.max(f.income, allExpense);
+    f.leaves.forEach(function (L) { L.color = colorOf[L.key] || DONUT_COLORS[0]; });
+    return f;
+  }
+
+  /* 한 묶음의 % — 합이 target(반올림한 정확한 합)에 맞게 (최대 나머지 방식) */
+  function flowPct(items, total) {
+    var m = {};
+    if (!items.length) return m;
+    total = Math.max(1, total);
+    var ex = items.map(function (n) { return n.v / total * 100; });
+    var base = ex.map(function (e) { return Math.floor(e); });
+    var target = Math.round(ex.reduce(function (a, b) { return a + b; }, 0));
+    var add = target - base.reduce(function (a, b) { return a + b; }, 0);
+    var order = ex.map(function (e, i) { return { i: i, r: e - Math.floor(e) }; }).sort(function (a, b) { return b.r - a.r; });
+    for (var i = 0; i < order.length && add > 0; i++) { base[order[i].i]++; add--; }
+    items.forEach(function (n, i) { m[n.id] = base[i]; });
+    return m;
+  }
+
+  /* ---------- 그림 위치 계산 ---------- */
+  /* 열 5개 — ① 수입원 ② 수입(+부족) ③ 지출 ④ 고정/변동 ⑤ 분류(+잔액)
+     시안처럼 위에서 시작해 수평으로 흐르고, 적자면 '부족'이 지출로 합쳐지고
+     흑자면 '잔액'이 오른쪽 아래로 빠집니다. */
+  function flowGeom(f, opt) {
+    opt = opt || {};
+    var wide = !!opt.wide;
+    /* 넓게 보기 — 모달 폭에 맞춰 그리되 세로로 더 길게(칸마다 여유) · 글씨도 조금 크게 */
+    var W = wide ? 340 : 320;
+    var BAR = wide ? 6 : 5;
+    var GAP = wide ? 10 : 8, LEAFGAP = wide ? 6 : 4, TOP = wide ? 16 : 12;
+    var VALH = wide ? 600 : 452;
+    var COLX = wide ? [2, 58, 118, 178, W - BAR - 18] : [2, 52, 104, 160, W - BAR - 18];
+    var FS = wide ? 1.16 : 1;
+    var total = Math.max(1, f.total);
+    var k = VALH / total;
+    function hv(v) { return Math.max(1.6, v * k); }
+
+    var cols = [[], [], [], [], []];
+    f.sources.forEach(function (s, i) {
+      cols[0].push({ id: 'src' + i, name: s.name, v: s.v, col: FLOW_SRC_COLORS[i % FLOW_SRC_COLORS.length], kind: 'src' });
+    });
+    var incomeN = null, defN = null, spendN = null, fixN = null, varN = null, leftN = null;
+    if (f.income > 0) { incomeN = { id: 'income', name: '수입', v: f.income, col: FLOW_COL.income, kind: 'mid' }; cols[1].push(incomeN); }
+    if (f.kind === 'deficit' && f.gap > 0 && f.income > 0) { defN = { id: 'def', name: '부족', v: f.gap, col: FLOW_COL.def, kind: 'def', dash: 1 }; cols[1].push(defN); }
+    if (f.expense > 0) { spendN = { id: 'spend', name: '지출', v: f.expense, col: FLOW_COL.spend, kind: 'mid' }; cols[2].push(spendN); }
+    if (f.fixed > 0) { fixN = { id: 'fixed', name: '고정 지출', v: f.fixed, col: FLOW_COL.fixed, kind: 'mid' }; cols[3].push(fixN); }
+    if (f.variable > 0) { varN = { id: 'var', name: '변동 지출', v: f.variable, col: FLOW_COL.variable, kind: 'mid' }; cols[3].push(varN); }
+    /* 분류는 고정이 많이 잡힌 순서로 위에서부터 — 고정 리본이 위쪽으로 모이게 */
+    f.leaves.slice().sort(function (a, b) { return (b.fixed - a.fixed) || (b.now - a.now); }).forEach(function (L) {
+      cols[4].push({ id: 'leaf:' + L.key, name: L.name, v: L.now, lf: L.fixed, col: L.color, kind: 'leaf', leaf: L });
+    });
+    if (f.kind === 'surplus' && f.gap > 0) { leftN = { id: 'left', name: '잔액', v: f.gap, col: FLOW_COL.left, kind: 'left' }; cols[4].push(leftN); }
+
+    var maxH = 0;
+    cols.forEach(function (c, ci) {
+      var y = TOP;
+      c.forEach(function (n, i) {
+        n.h = hv(n.v); n.x = COLX[ci]; n.w = BAR; n.ci = ci; n.oi = i;
+        if (i) y += (ci === 4 ? LEAFGAP : GAP);
+        n.y = y; n.cy = y + n.h / 2; y += n.h;
+      });
+      c.totalH = y;
+      if (y > maxH) maxH = y;
+    });
+
+    var byId = {};
+    cols.forEach(function (c) { c.forEach(function (n) { byId[n.id] = n; }); });
+    var links = [];
+    function addL(a, b, v) { if (a && b && v > 0) links.push({ a: a, b: b, v: v }); }
+    if (incomeN) f.sources.forEach(function (s, i) { addL(byId['src' + i], incomeN, s.v); });
+    addL(incomeN, spendN, Math.min(f.income, f.expense));
+    addL(defN, spendN, f.gap);
+    addL(incomeN, leftN, f.gap);
+    addL(spendN, fixN, f.fixed);
+    addL(spendN, varN, f.variable);
+    cols[4].forEach(function (n) {
+      if (!n.leaf) return;
+      addL(fixN, n, n.lf);
+      addL(varN, n, Math.max(0, n.v - n.lf));
+    });
+
+    links.forEach(function (L) { L.h = hv(L.v); });
+    var outL = {}, inL = {};
+    links.forEach(function (L) {
+      (outL[L.a.id] = outL[L.a.id] || []).push(L);
+      (inL[L.b.id] = inL[L.b.id] || []).push(L);
+    });
+    function ord(n) { return n.ci * 100 + n.oi; }
+    Object.keys(outL).forEach(function (id) { outL[id].sort(function (a, b) { return ord(a.b) - ord(b.b); }); });
+    Object.keys(inL).forEach(function (id) { inL[id].sort(function (a, b) { return ord(a.a) - ord(b.a); }); });
+    Object.keys(byId).forEach(function (id) { byId[id].o = 0; byId[id].i = 0; });
+    links.forEach(function (L) {
+      L.sy = L.a.y + L.a.o; L.a.o += L.h;
+      L.ty = L.b.y + L.b.i; L.b.i += L.h;
+    });
+    links.forEach(function (L) {
+      var x0 = L.a.x + L.a.w, x1 = L.b.x, mx = (x1 - x0) * 0.46;
+      var g = Math.min(1.7, L.h * 0.3);
+      var sy0 = L.sy + g / 2, sy1 = L.sy + L.h - g / 2, ty0 = L.ty + g / 2, ty1 = L.ty + L.h - g / 2;
+      L.d = 'M' + flowN(x0) + ',' + flowN(sy0) +
+        'C' + flowN(x0 + mx) + ',' + flowN(sy0) + ' ' + flowN(x1 - mx) + ',' + flowN(ty0) + ' ' + flowN(x1) + ',' + flowN(ty0) +
+        'L' + flowN(x1) + ',' + flowN(ty1) +
+        'C' + flowN(x1 - mx) + ',' + flowN(ty1) + ' ' + flowN(x0 + mx) + ',' + flowN(sy1) + ' ' + flowN(x0) + ',' + flowN(sy1) + 'Z';
+      if (L.b.leaf) L.stops = [[0, flowMix(L.b.col, .42)], [55, flowMix(L.b.col, .30)], [100, flowMix(L.b.col, .20)]];
+      else if (L.a.kind === 'def') L.stops = [[0, flowMix(FLOW_COL.def, .34)], [100, flowMix(FLOW_COL.def, .24)]];
+      else if (L.a.kind === 'src') L.stops = [[0, flowMix(L.a.col, .42)], [100, flowMix(L.a.col, .30)]];
+      else if (L.b.id === 'left') L.stops = [[0, flowMix(FLOW_COL.left, .34)], [100, flowMix(FLOW_COL.left, .22)]];
+      else L.stops = [[0, flowMix('#3E8F6C', .36)], [100, flowMix('#2E7A67', .24)]];
+    });
+
+    var G = { W: W, H: maxH + 8, FS: FS, links: links, bars: [], texts: [], wide: wide };
+    cols.forEach(function (c) {
+      c.forEach(function (n) {
+        G.bars.push({
+          x: n.x, y: n.y, w: n.w, h: n.h, rx: Math.min(3.2, n.w / 2),
+          fill: n.dash ? '#FDF1ED' : n.col,
+          stroke: n.dash ? n.col : null, sw: n.dash ? 1.3 : 0, dash: n.dash ? '2.6 2.2' : ''
+        });
+      });
+    });
+
+    /* 값 표시 — 비율은 '전체 유입' 기준, 금액은 짧게. 한 열의 % 합이 100에 맞게 (최대 나머지) */
+    var mode = ui.flowMode === 'amt' ? 'amt' : 'pct';
+    function pctMap(list) { return flowPct(list.map(function (n) { return { id: n.id, v: n.v }; }), total); }
+    var nmS = 9.6 * FS, pcS = 8.9 * FS, nmB = 10.8 * FS, pcB = 9.8 * FS, BIG = 26 * FS;
+    cols.forEach(function (c, ci) {
+      if (!c.length) return;
+      var pm = pctMap(c);
+      c.forEach(function (n) {
+        var left = ci === 4;
+        var x = left ? n.x - 6 * FS : n.x + n.w + 6 * FS;
+        var anchor = left ? 'end' : 'start';
+        var pcFill = n.dash ? '#A85544' : '#77857B';
+        var val = mode === 'amt' ? flowCompact(n.v) : (pm[n.id] + '%');
+        if (left || n.h < BIG) {
+          G.texts.push({
+            x: x, y: n.cy + 3.2 * FS, anchor: anchor, halo: true, parts: [
+              { t: left ? flowShort(n.name) : n.name, size: nmS, weight: 700, fill: n.dash ? '#A85544' : '#2C3630' },
+              { t: val, size: pcS, weight: 700, fill: pcFill, gap: 3 }
+            ]
+          });
+          return;
+        }
+        var big = (ci === 1 || ci === 2);
+        G.texts.push({ x: x, y: n.cy - 1.8 * FS, anchor: anchor, halo: true, parts: [{ t: n.name, size: big ? nmB : nmS, weight: big ? 800 : 700, fill: n.dash ? '#A85544' : '#2C3630' }] });
+        G.texts.push({ x: x, y: n.cy + 9 * FS, anchor: anchor, halo: true, parts: [{ t: val, size: big ? pcB : pcS, weight: 700, fill: pcFill }] });
+      });
+    });
+    return G;
+  }
+
+  /* ---------- 그림(SVG) ---------- */
+  var flowUid = 0;
+  function flowSvg(f, opt) {
+    var G = flowGeom(f, opt);
+    if (!G.bars.length) return '';
+    var uid = 'xf' + (++flowUid) + '-';
+    var defs = '', body = '';
+    G.links.forEach(function (L, i) {
+      var id = uid + i;
+      defs += '<linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="0">' +
+        L.stops.map(function (s) { return '<stop offset="' + s[0] + '%" stop-color="' + s[1] + '"/>'; }).join('') + '</linearGradient>';
+      body += '<path d="' + L.d + '" fill="url(#' + id + ')"/>';
+    });
+    G.bars.forEach(function (b) {
+      body += '<rect x="' + flowN(b.x) + '" y="' + flowN(b.y) + '" width="' + flowN(b.w) + '" height="' + flowN(b.h) + '" rx="' + flowN(b.rx) + '" fill="' + b.fill + '"' +
+        (b.stroke ? ' stroke="' + b.stroke + '" stroke-width="' + b.sw + '" stroke-dasharray="' + b.dash + '"' : '') + '/>';
+    });
+    G.texts.forEach(function (t) {
+      body += '<text x="' + flowN(t.x) + '" y="' + flowN(t.y) + '" text-anchor="' + t.anchor + '"' + (t.halo ? ' class="xf-halo"' : '') + '>' +
+        t.parts.map(function (p, i) {
+          return '<tspan' + (i && p.gap ? ' dx="' + p.gap + '"' : '') +
+            ' style="font-size:' + flowN(p.size) + 'px;font-weight:' + p.weight + ';fill:' + p.fill + '">' + esc(p.t) + '</tspan>';
+        }).join('') + '</text>';
+    });
+    var size = '';
+    return '<svg class="xf-svg" viewBox="0 0 ' + G.W + ' ' + G.H + '"' + size + ' role="img" aria-label="' +
+      esc(Core.monthLabel(f.ym)) + ' 돈의 흐름 · 들어온 돈 ' + Core.money(f.income) + '원 · 나간 돈 ' + Core.money(f.expense) +
+      '원 · ' + (f.kind === 'deficit' ? '모자람 ' : f.kind === 'surplus' ? '남은 돈 ' : '') +
+      (f.kind === 'even' ? '같음' : Core.money(f.gap) + '원') + '">' +
+      '<defs>' + defs + '</defs>' + body + '</svg>';
+  }
+
+  /* ---------- 설명 문장 ---------- */
+  function flowCapText(f) {
+    var m = Core.monthLabel(f.ym), l1 = '', l2 = '', l3 = '';
+    if (!f.income && !f.expense) l1 = '이 달은 수입·지출 기록이 없어요';
+    else if (f.kind === 'deficit') l1 = m + '은 나간 돈 ' + Core.money(f.expense) + '원이 들어온 돈 ' + Core.money(f.income) + '원보다 많아 ' + Core.money(f.gap) + '원 모자랐어요';
+    else if (f.kind === 'surplus') l1 = m + '은 들어온 돈 ' + Core.money(f.income) + '원에서 ' + Core.money(f.expense) + '원을 쓰고 ' + Core.money(f.gap) + '원 남았어요';
+    else l1 = m + '은 들어온 돈과 나간 돈이 똑같아요';
+    var etc = null;
+    f.leaves.forEach(function (L) { if (L.key === '__etc__') etc = L; });
+    if (etc) {
+      var names = etc.members.map(flowShort);
+      l2 = '기타 = ' + names.slice(0, 5).join(' · ') + (names.length > 5 ? ' 외 ' + (names.length - 5) + '개' : '');
+    }
+    if (f.expense > 0 && f.planTotal > 0 && !f.fixedEntered) l3 = '고정비는 장부에 넣은 것만 세요 — 이 달은 아직 고정비 납부가 들어가지 않았어요';
+    return { l1: l1, l2: l2, l3: l3 };
+  }
+  function flowCapHTML(f) {
+    var c = flowCapText(f), out = '<div class="xf-cap"><p class="l1">';
+    if (f.kind === 'deficit') {
+      out += Core.monthLabel(f.ym) + '은 나간 돈 <b>' + Core.money(f.expense) + '원</b>이 들어온 돈 ' + Core.money(f.income) + '원보다 많아 <b>' + Core.money(f.gap) + '원</b> 모자랐어요';
+    } else if (f.kind === 'surplus') {
+      out += Core.monthLabel(f.ym) + '은 들어온 돈 ' + Core.money(f.income) + '원에서 ' + Core.money(f.expense) + '원을 쓰고 <b class="ok">' + Core.money(f.gap) + '원</b> 남았어요';
+    } else if (!f.income && !f.expense) {
+      out += c.l1;
+    } else {
+      out += Core.monthLabel(f.ym) + '은 들어온 돈 ' + Core.money(f.income) + '원을 모두 썼어요';
+    }
+    out += '</p>';
+    if (c.l2) out += '<p class="l2">' + esc(c.l2) + '</p>';
+    if (c.l3) out += '<p class="l2">' + esc(c.l3) + '</p>';
+    return out + '</div>';
+  }
+
+  /* ---------- 표시할 항목 칩 · 아래 버튼 ---------- */
+  function flowLegend(f, wide) {
+    var all = f.allLeaves;
+    if (!all.length) return '';
+    var hid = ui.flowHidden || {}, hidN = 0;
+    all.forEach(function (L) { if (hid[L.key]) hidN++; });
+    /* 칩 % 는 '이 달 전체' 기준 — 그림(비율)과 같은 반올림이라 모두 보일 때 숫자가 같아요 */
+    var pm = flowPct(all.map(function (L) { return { id: L.key, v: L.now }; }).concat([{ id: '__gap__', v: Math.abs(f.income - f.allExpense) }]), f.allTotal);
+    var out = ['<div class="xf-show"><div class="hd"><span class="t">표시할 항목</span>' +
+      '<button class="a" data-act="flowall">' + (hidN >= all.length ? '모두 보이기' : '모두 숨기기') + '</button></div><div class="fch">'];
+    all.forEach(function (L) {
+      var on = !hid[L.key];
+      var pc = pm[L.key] || 0;
+      out.push('<button class="xf-k' + (on ? '' : ' off') + '" data-act="flowhide" data-v="' + esc(L.key) + '"' +
+        ' aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(L.name) + ' ' + (on ? '숨기기' : '보이기') + '">' +
+        '<i style="background:' + L.color + '"></i>' + esc(L.name === '__food__' ? '식비' : L.name) +
+        ' <span class="num">' + (ui.flowMode === 'amt' ? flowCompact(L.now) : pc + '%') + '</span></button>');
+    });
+    out.push('</div></div>');
+    return out.join('');
+  }
+  function flowActions(wide) {
+    return '<div class="xf-acts">' +
+      (wide ? '' : '<button data-act="flowwide">' + ic('expand', 13) + '넓게 보기</button>') +
+      '<button class="pri" data-act="flowsave">' + ic('download', 13) + '이미지 저장</button>' +
+      '<button data-act="flowshare">' + ic('share', 13) + '공유하기</button></div>';
+  }
+  function flowChips(mode) {
+    return '<div class="xf-chips">' +
+      '<button class="xf-c' + (mode === 'amt' ? ' on' : '') + '" data-act="flowmode" data-v="amt">+ 금액</button>' +
+      '<button class="xf-c' + (mode === 'pct' ? ' on' : '') + '" data-act="flowmode" data-v="pct">✓ 비율</button>' +
+      '<button class="xf-c" data-act="flowwide">⤢ 넓게 보기</button></div>' +
+      '<p class="xf-hint">' + (mode === 'pct' ? '비율은 <b>전체 유입</b> 기준이에요' : '금액은 그 달 장부에 적힌 그대로예요') + '</p>';
+  }
+  function flowToggle(f) {
+    if (!f.hasSurprise) return '';
+    var on = !!ui.flowNoSurprise;
+    return '<div class="xf-tog"><span>깜짝지출 빼고 보기</span>' +
+      '<button class="xf-sw' + (on ? ' on' : '') + '" data-act="flowsurp" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="깜짝지출 빼고 보기"></button></div>';
+  }
+
+  /* ---------- 요약 카드 ---------- */
+  function flowCard(ym) {
+    var f = flowData(ym);
+    var mode = ui.flowMode === 'amt' ? 'amt' : 'pct';
+    var out = ['<div class="card xflow" id="flowcard">'];
+    out.push('<h2>💸 돈의 흐름 <span class="sub">' + esc(Core.monthLabel(ym)) + '</span></h2>');
+    out.push(flowChips(mode));
+    out.push(flowToggle(f));
+    if (!f.income && !f.expense) {
+      out.push('<div class="xf-empty">이 달은 기록된 수입·지출이 없어요</div>');
+      return out.join('') + '</div>';
+    }
+    if (!f.leaves.length && f.allLeaves.length) {   /* 표시할 항목을 모두 숨긴 경우 */
+      out.push('<div class="xf-empty">표시할 항목을 모두 숨겼어요</div>');
+      out.push(flowLegend(f, false));
+      return out.join('') + '</div>';
+    }
+    out.push('<div class="xf-fig">' + flowSvg(f) + '</div>');
+    out.push(flowCapHTML(f));
+    out.push(flowLegend(f, false));
+    out.push(flowActions(false));
+    return out.join('') + '</div>';
+  }
+
+  /* ---------- 넓게 보기 (가로로 보기) ---------- */
+  function flowWideBody() {
+    var f = flowData(ui.ym);
+    var mode = ui.flowMode === 'amt' ? 'amt' : 'pct';
+    var out = [];
+    out.push('<div class="xf-mbar">' +
+      '<button class="xf-arrow" data-act="flowmon" data-v="-1" aria-label="이전 달">◀</button>' +
+      '<b>' + esc(ui.ym.slice(0, 4)) + '년 ' + esc(ui.ym.slice(5, 7)) + '월</b>' +
+      '<button class="xf-arrow" data-act="flowmon" data-v="1" aria-label="다음 달">▶</button></div>');
+    out.push(flowChips(mode));
+    out.push(flowToggle(f));
+    if (!f.income && !f.expense) out.push('<div class="xf-empty">이 달은 기록된 수입·지출이 없어요</div>');
+    else if (!f.leaves.length && f.allLeaves.length) out.push('<div class="xf-empty">표시할 항목을 모두 숨겼어요</div>');
+    else {
+      out.push('<div class="xf-fig wide">' + flowSvg(f, { wide: true }) + '</div>');
+      out.push(flowCapHTML(f));
+    }
+    out.push(flowLegend(f, true));
+    out.push('<div class="xf-acts"><button data-act="flowwide">이번 달 요약으로</button><button class="pri" data-act="flowsave">' + ic('download', 13) + '이미지 저장</button><button data-act="flowshare">' + ic('share', 13) + '공유하기</button></div>');
+    return out.join('');
+  }
+  function openFlowWide() {
+    var w = sheet('돈의 흐름', flowWideBody(), {});
+    w.classList.add('xfwide');
+    return w;
+  }
+  function redrawFlowWide(el) {
+    var w = el && el.closest ? el.closest('.sheetwrap') : null;
+    if (w && w.body) w.body.innerHTML = flowWideBody();
+  }
+
+  /* ---------- 이미지 저장 (PNG) ---------- */
+  /* 화면의 그림과 같은 모양을 캔버스에 다시 그립니다 — 글씨는 지금 앱 글씨체 그대로. */
+  function flowLineWrap(ctx, text, maxW) {
+    var words = String(text).split(' '), lines = [], cur = '';
+    for (var i = 0; i < words.length; i++) {
+      var t = cur ? cur + ' ' + words[i] : words[i];
+      if (cur && ctx.measureText(t).width > maxW) { lines.push(cur); cur = words[i]; }
+      else cur = t;
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  function flowDrawImage(f) {
+    var G = flowGeom(f, {});
+    if (!G.bars.length) return null;
+    var FF = flowFontFamily();
+    var pad = 20, boxPad = 9;
+    var cv0 = document.createElement('canvas');
+    var m0 = cv0.getContext('2d');
+    var cap = flowCapText(f);
+    var textW = G.W;
+
+    m0.font = '400 11.5px ' + FF;
+    var capLines = [];
+    if (cap.l1) capLines = capLines.concat(flowLineWrap(m0, cap.l1, textW));
+    if (cap.l2) capLines = capLines.concat(flowLineWrap(m0, cap.l2, textW));
+    if (cap.l3) capLines = capLines.concat(flowLineWrap(m0, cap.l3, textW));
+
+    /* 범례 줄 나누기 */
+    m0.font = '700 10.5px ' + FF;
+    var legPm = flowPct(f.leaves.map(function (L) { return { id: L.key, v: L.now }; }), f.total);
+    var legend = f.leaves.map(function (L) {
+      return { t: (L.name === '__food__' ? '식비' : L.name), pc: (ui.flowMode === 'amt' ? flowCompact(L.now) : (legPm[L.key] || 0) + '%'), col: L.color, w: 0 };
+    });
+    var rows = [], cur = [], curW = 0;
+    legend.forEach(function (it) {
+      var w = 7 + 4 + m0.measureText(it.t + ' ' + it.pc).width + 12;
+      it.w = w;
+      if (cur.length && curW + w > textW) { rows.push(cur); cur = []; curW = 0; }
+      cur.push(it); curW += w;
+    });
+    if (cur.length) rows.push(cur);
+
+    var W = G.W + pad * 2;
+    var yTitle = pad + 16;
+    var ySub = yTitle + 17;
+    var boxY = ySub + 11;
+    var boxH = G.H + boxPad * 2;
+    var yCap = boxY + boxH + 20;
+    var capH = capLines.length * 16;
+    var yLeg = yCap + capH + (rows.length ? 8 : 0);
+    var H = yLeg + rows.length * 20 + 26;
+
+    var dpr = 3;   /* 인쇄해도 또렷하게 */
+    var cv = document.createElement('canvas');
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    var ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.fillStyle = '#FBF8F1'; ctx.fillRect(0, 0, W, H);
+
+    /* 제목·한 줄 요약 */
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#2C3630'; ctx.font = '700 18px ' + FF;
+    ctx.fillText(Core.monthLabel(f.ym) + ' 돈의 흐름', pad, yTitle);
+    ctx.fillStyle = '#8A978D'; ctx.font = '400 10.5px ' + FF;
+    var sub = '수입 ' + Core.money(f.income) + '원 · 지출 ' + Core.money(f.expense) + '원' +
+      (f.kind === 'deficit' ? ' · 모자람 ' + Core.money(f.gap) + '원' : f.kind === 'surplus' ? ' · 남은 돈 ' + Core.money(f.gap) + '원' : '');
+    ctx.fillText(sub, pad, ySub);
+
+    /* 그림 상자 */
+    ctx.fillStyle = '#FFFDF8'; ctx.strokeStyle = '#E7E1D3'; ctx.lineWidth = 1;
+    if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(pad - 2, boxY, W - pad * 2 + 4, boxH, 16); ctx.fill(); ctx.stroke(); }
+    else { ctx.fillRect(pad - 2, boxY, W - pad * 2 + 4, boxH); ctx.strokeRect(pad - 2, boxY, W - pad * 2 + 4, boxH); }
+
+    ctx.save();
+    ctx.translate(pad + boxPad - 2, boxY + boxPad);
+    G.links.forEach(function (L) {
+      var g = ctx.createLinearGradient(L.a.x + L.a.w, 0, L.b.x, 0);
+      L.stops.forEach(function (s) { g.addColorStop(Math.max(0, Math.min(1, s[0] / 100)), s[1]); });
+      ctx.fillStyle = g;
+      ctx.fill(new Path2D(L.d));
+    });
+    G.bars.forEach(function (b) {
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(b.x, b.y, b.w, b.h, b.rx);
+      else ctx.rect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = b.fill; ctx.fill();
+      if (b.stroke) {
+        ctx.strokeStyle = b.stroke; ctx.lineWidth = b.sw;
+        if (b.dash) { try { ctx.setLineDash(b.dash.split(' ').map(Number)); } catch (e) {} }
+        ctx.stroke();
+        if (b.dash) { try { ctx.setLineDash([]); } catch (e) {} }
+      }
+    });
+    G.texts.forEach(function (t) {
+      function fontOf(p) { return (p.weight >= 700 ? '700 ' : '400 ') + p.size + 'px ' + FF; }
+      var total = 0;
+      t.parts.forEach(function (p, i) { ctx.font = fontOf(p); total += (i && p.gap ? p.gap : 0) + ctx.measureText(p.t).width; });
+      var x = t.anchor === 'end' ? t.x - total : t.x;
+      t.parts.forEach(function (p, i) {
+        if (i && p.gap) x += p.gap;
+        ctx.font = fontOf(p);
+        ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = '#FFFDF8';
+        ctx.strokeText(p.t, x, t.y);
+        ctx.fillStyle = p.fill; ctx.fillText(p.t, x, t.y);
+        x += ctx.measureText(p.t).width;
+      });
+    });
+    ctx.restore();
+
+    /* 설명 */
+    ctx.fillStyle = '#8A978D'; ctx.font = '400 11.5px ' + FF;
+    capLines.forEach(function (ln, i) { ctx.fillText(ln, pad, yCap + 11 + i * 16); });
+    /* 범례 */
+    ctx.font = '700 10.5px ' + FF;
+    rows.forEach(function (row, ri) {
+      var x = pad;
+      row.forEach(function (it) {
+        ctx.fillStyle = it.col;
+        if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(x, yLeg + ri * 20 + 3, 7, 7, 2.5); ctx.fill(); }
+        else ctx.fillRect(x, yLeg + ri * 20 + 3, 7, 7, 2.5);
+        ctx.fillStyle = '#2C3630'; ctx.fillText(it.t, x + 11, yLeg + ri * 20 + 10);
+        var tw = ctx.measureText(it.t).width;
+        ctx.fillStyle = '#8A978D'; ctx.fillText(' ' + it.pc, x + 11 + tw, yLeg + ri * 20 + 10);
+        x += it.w;
+      });
+    });
+    ctx.fillStyle = '#BDB6A6'; ctx.font = '400 9.5px ' + FF;
+    ctx.fillText('우리집 가계부 · laima0213-web.github.io/my-budget', pad, H - 10);
+    return cv;
+  }
+  function flowSaveImage(share) {
+    var f = flowData(ui.ym);
+    if (!f.income && !f.expense) { toast('이 달은 기록이 없어 이미지로 만들 수 없어요'); return; }
+    if (!f.leaves.length && f.allLeaves.length) { toast('표시할 항목이 없어 이미지로 만들 수 없어요'); return; }
+    var cv = flowDrawImage(f);
+    if (!cv) { toast('그림을 만들지 못했어요'); return; }
+    var name = '돈의흐름-' + f.ym + '.png';
+    cv.toBlob(function (b) {
+      if (!b) { toast('이미지를 만들지 못했어요'); return; }
+      if (share && navigator.canShare && navigator.share) {
+        try {
+          var file = new File([b], name, { type: 'image/png' });
+          if (navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: '돈의 흐름 ' + Core.monthLabel(f.ym) }).catch(function () {});
+            return;
+          }
+        } catch (e) {}
+      }
+      var url = URL.createObjectURL(b), a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 1600);
+      toast(share ? '이미지를 내려받았어요' : '이미지를 저장했어요');
+    }, 'image/png');
   }
 
   function routineLimitCard(ym) {
@@ -3423,8 +3961,8 @@
       histPush();                        /* 뒤로가기로 앞 탭에 돌아올 수 있게 한 칸 쌓기 */
       render();
     },
-    mon: function (v) { ui.ym = Core.addMonths(ui.ym, parseInt(v, 10)); ui.openCats = {}; ui.openMethods = {}; ui.openLimits = {}; ui.selDate = ''; ui.selWeek = null; ui.fixedDay = ''; render(); },
-    today: function () { ui.ym = Core.ymOf(Core.todayStr()); ui.openCats = {}; ui.openMethods = {}; ui.openLimits = {}; ui.selDate = ''; ui.selWeek = null; ui.fixedDay = ''; render(); },
+    mon: function (v) { ui.ym = Core.addMonths(ui.ym, parseInt(v, 10)); ui.openCats = {}; ui.openMethods = {}; ui.openLimits = {}; ui.selDate = ''; ui.selWeek = null; ui.fixedDay = ''; ui.flowHidden = {}; render(); },
+    today: function () { ui.ym = Core.ymOf(Core.todayStr()); ui.openCats = {}; ui.openMethods = {}; ui.openLimits = {}; ui.selDate = ''; ui.selWeek = null; ui.fixedDay = ''; ui.flowHidden = {}; render(); },
     /* 납부 달력에서 날짜를 누르면 그날 납부 항목을 달력 바로 아래에 보여 줍니다(다시 누르면 접힘) */
     fxcalday: function (v) {
       var d = String(v || '');
@@ -3497,6 +4035,32 @@
     catall: function () { ui.catAll = !ui.catAll; render(); },
     /* '지출 분류별' 헤더 — 깜짝지출 포함 ⇄ 빼고. 누른 자리에 그대로 머물며 도넛·합계·%를 다시 그립니다. */
     catsv: function () { ui.catNoSurprise = !ui.catNoSurprise; renderKeep('.catcard'); },
+    /* 💸 돈의 흐름 — 금액/비율 · 깜짝지출 · 표시할 항목 · 넓게 보기 · 이미지 저장 · 공유 */
+    flowmode: function (v) { ui.flowMode = (v === 'amt' ? 'amt' : 'pct'); renderKeep('.xflow'); },
+    flowsurp: function () { ui.flowNoSurprise = !ui.flowNoSurprise; renderKeep('.xflow'); },
+    flowhide: function (v) {
+      if (!v) return;
+      if (ui.flowHidden[v]) delete ui.flowHidden[v]; else ui.flowHidden[v] = 1;
+      renderKeep('.xflow');
+    },
+    flowall: function () {
+      var all = Core.moneyFlow(S, ui.ym, { noSurprise: !!ui.flowNoSurprise }).leaves;
+      var every = all.length && all.every(function (L) { return !!ui.flowHidden[L.key]; });
+      ui.flowHidden = {};
+      if (!every) all.forEach(function (L) { ui.flowHidden[L.key] = 1; });
+      renderKeep('.xflow');
+    },
+    flowwide: function () { openFlowWide(); },
+    flowmon: function (v, el) {
+      var d = parseInt(v, 10) || 0;
+      if (!d) return;
+      ui.ym = Core.addMonths(ui.ym, d);
+      ui.flowHidden = {};
+      render();
+      redrawFlowWide(el);
+    },
+    flowsave: function () { flowSaveImage(false); },
+    flowshare: function () { flowSaveImage(true); },
     'sum-cat': function (v, el) { toggleSumRow('openCats', el.getAttribute('data-cat'), 'sum-cat', 'data-cat'); },
     /* 🎯 핵심 루틴 한도 체크 — 분류 줄을 누르면 그 달 내역 펼침, '한도 설정 ✎'은 설정 시트 */
     rlimcat: function (v, el) { toggleSumRow('openLimits', el.getAttribute('data-cat'), 'rlimcat', 'data-cat'); },
