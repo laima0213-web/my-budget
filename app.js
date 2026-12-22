@@ -50,7 +50,10 @@
     PIN_SCHEME: "my-budget|v1|",   // sha256(PIN_SCHEME + salt + '|' + pin)
     PIN_LEN: 4,
     PIN_MAX_FAIL: 5,
-    PIN_COOL_MS: 15000
+    PIN_COOL_MS: 15000,
+    /* 🔔 새로 추가된 내역 알림 — 이 기기에서 이미 본 거래 id · 아직 확인 안 한 새 거래 id */
+    NEWTX_SEEN: "mybudget_seen_tx_ids_v1",
+    NEWTX_UNSEEN: "mybudget_unseen_tx_ids_v1"
   };
 
   /* ============================================================
@@ -335,6 +338,8 @@
       /* 실적 탭에서 켠 '선결 ✓'와 고정비에서 넣은 표시는 거래를 고쳐도 잃지 않습니다 */
       if (t.prepaid) r.prepaid = true;
       if (t.fixedId) r.fixedId = t.fixedId;
+      /* 새로 넣은 거래에만 붙는 생성 시각(epoch ms). 예전 거래에는 채워 넣지 않고, 있을 때만 그대로 둡니다 */
+      if (Core.num(t.createdAt) > 0) r.createdAt = Core.num(t.createdAt);
       /* 고정비 일괄 넣기 1건이 어떤 항목들을 묶었는지도 저장·동기화에서 잃지 않습니다
          (Firebase 가 배열을 객체 모양으로 돌려줘도 배열로 받아들입니다) */
       var fids = arrOf(t.fixedIds).map(function (x) { return (x == null) ? '' : String(x); }).filter(Boolean);
@@ -393,6 +398,173 @@
       if (!raw) return null;
       return normalize(JSON.parse(raw));
     } catch (e) { return null; }
+  }
+
+  /* ============================================================
+     2-b. 🔔 새로 추가된 내역 알림 (다른 기기에서 들어온 거래)
+     ------------------------------------------------------------
+     · 이 기기에서 이미 본 거래 id 를 localStorage 에 남기고, 아직 못 본 id 를 모읍니다.
+     · 처음 켤 때는 그때 불러온 거래 전부를 '본 것'으로 시작해 예전 내역이
+       새 내역처럼 뜨지 않게 합니다. (기존 거래는 고치지 않습니다)
+     · 이 기기에서 직접 넣은 거래는 바로 '본 것'으로 표시해 알림이 뜨지 않습니다.
+     · 말일 고정비 자동 묶음(fixedId '__batch__')은 건너뜁니다.
+     ============================================================ */
+  var newTxHL = null;   /* '내역 보기'로 넘어갔을 때 한 번만 강조할 새 거래 id 들 */
+  function txSeenLoad() {
+    try {
+      var raw = localStorage.getItem(APP.NEWTX_SEEN);
+      if (raw === null) return null;          /* key 가 없으면 '이 기기 첫 실행' */
+      var arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.map(String) : [];
+    } catch (e) { return []; }
+  }
+  function txUnseenLoad() {
+    try {
+      var raw = localStorage.getItem(APP.NEWTX_UNSEEN);
+      if (raw === null) return [];
+      var arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.map(String) : [];
+    } catch (e) { return []; }
+  }
+  function txSeenSave(arr) { try { localStorage.setItem(APP.NEWTX_SEEN, JSON.stringify(arr)); } catch (e) {} }
+  function txUnseenSave(arr) { try { localStorage.setItem(APP.NEWTX_UNSEEN, JSON.stringify(arr)); } catch (e) {} }
+  function txIdOf(t) { return (t && t.id != null) ? String(t.id) : ''; }
+
+  /* 이 기기 첫 실행 — 지금 불러온 거래 전부를 '본 것'으로 기준 잡기 (데이터가 아직 없으면 미룸) */
+  function txBaseline() {
+    if (!S || !Array.isArray(S.tx) || !S.tx.length) return false;
+    var ids = [], seen = {};
+    S.tx.forEach(function (t) {
+      var id = txIdOf(t);
+      if (id && !seen[id]) { seen[id] = 1; ids.push(id); }
+    });
+    txSeenSave(ids);
+    txUnseenSave([]);
+    return true;
+  }
+
+  /* 지금 S 에 있는 거래 중 아직 못 본 id 를 unseen 으로 옮깁니다. 바뀐 게 있으면 true */
+  function syncNewTx() {
+    if (!S || !Array.isArray(S.tx)) return false;
+    var seenArr = txSeenLoad();
+    if (seenArr === null) return txBaseline();
+    var seen = {}, unseen = {}, present = {}, changed = false;
+    seenArr.forEach(function (id) { seen[id] = 1; });
+    var unseenArr = txUnseenLoad();
+    unseenArr.forEach(function (id) { unseen[id] = 1; });
+    var seenAdd = [];
+    S.tx.forEach(function (t) {
+      var id = txIdOf(t);
+      if (!id) return;
+      present[id] = 1;
+      if (seen[id]) return;
+      if (t.fixedId === '__batch__') { seen[id] = 1; seenAdd.push(id); return; }
+      if (!unseen[id]) { unseen[id] = 1; unseenArr.push(id); changed = true; }
+    });
+    var kept = unseenArr.filter(function (id) { return present[id] && unseen[id]; });
+    if (kept.length !== unseenArr.length) { unseenArr = kept; changed = true; }
+    if (seenAdd.length) { seenArr = seenArr.concat(seenAdd); txSeenSave(seenArr); }
+    if (changed) txUnseenSave(unseenArr);
+    return changed;
+  }
+
+  /* 이 기기에서 방금 넣은 거래는 바로 '본 것'으로 (내가 넣은 건 알림 X) */
+  function noteOwnTxSeen(id) {
+    id = (id == null) ? '' : String(id);
+    if (!id) return;
+    var seenArr = txSeenLoad();
+    if (seenArr === null) return;             /* 첫 실행이면 곧 전체를 기준으로 잡습니다 */
+    if (seenArr.indexOf(id) < 0) { seenArr.push(id); txSeenSave(seenArr); }
+    var unseenArr = txUnseenLoad();
+    if (unseenArr.indexOf(id) >= 0) txUnseenSave(unseenArr.filter(function (x) { return x !== id; }));
+  }
+
+  /* 배너의 '확인' · '내역 보기' — 넘긴 id 들을 '본 것'으로 옮기고 unseen 에서 뺍니다 */
+  function markTxSeen(ids) {
+    if (!ids || !ids.length) return;
+    var seenArr = txSeenLoad() || [], seen = {};
+    seenArr.forEach(function (id) { seen[id] = 1; });
+    var unseenArr = txUnseenLoad(), unseen = {};
+    unseenArr.forEach(function (id) { unseen[id] = 1; });
+    ids.forEach(function (id) {
+      id = String(id);
+      if (!seen[id]) { seen[id] = 1; seenArr.push(id); }
+      if (unseen[id]) delete unseen[id];
+    });
+    txSeenSave(seenArr);
+    txUnseenSave(unseenArr.filter(function (id) { return unseen[id]; }));
+  }
+
+  /* 지금 데이터에 실제로 있는 새 거래 목록 — 최근 날짜·최근 생성 순 */
+  function unseenTxList() {
+    if (!S || !Array.isArray(S.tx) || !S.tx.length) return [];
+    var unseenArr = txUnseenLoad();
+    if (!unseenArr.length) return [];
+    var map = {};
+    unseenArr.forEach(function (id) { map[id] = 1; });
+    var list = S.tx.filter(function (t) { return t && map[txIdOf(t)]; });
+    list.sort(function (a, b) {
+      var da = String(a.date || ''), db = String(b.date || '');
+      if (da !== db) return da < db ? 1 : -1;
+      var ca = Core.num(a.createdAt), cb = Core.num(b.createdAt);
+      if (ca !== cb) return cb - ca;
+      var ia = txIdOf(a), ib = txIdOf(b);
+      return ia < ib ? 1 : ia > ib ? -1 : 0;
+    });
+    return list;
+  }
+  function newTxShortDate(d) {
+    var s = String(d || '');
+    var m = s.match(/^\d{4}-(\d{2})-(\d{2})/);
+    return m ? (m[1] + '.' + m[2]) : s;
+  }
+  function newTxAmtTxt(t) {
+    var a = Math.abs(Core.num(t.amount));
+    if (t.kind === '수입') return '+' + Core.money(a) + '원';
+    if (t.kind === '카드할인') return Core.signedWon(Core.num(t.amount));
+    if (t.kind === '이체') return Core.money(a) + '원';
+    return '−' + Core.money(a) + '원';
+  }
+  function newTxBannerHtml(list) {
+    var n = list.length, top = list[0], total = 0;
+    list.forEach(function (t) { total += Math.abs(Core.num(t.amount)); });
+    var preview = [newTxShortDate(top.date), top.cat || top.kind || '내역', top.item || top.memo || '', newTxAmtTxt(top)]
+      .filter(function (x) { return x != null && x !== ''; }).join(' · ');
+    if (n > 1) preview += ' · 외 ' + (n - 1) + '건';
+    return '<div class="newtx-card">' +
+      '<div class="newtx-top"><span class="newtx-bell" aria-hidden="true">🔔</span>' +
+      '<span class="newtx-title">새로 추가된 내역 <b>' + n + '건</b></span>' +
+      '<span class="newtx-sum num">총 ' + Core.money(total) + '원</span></div>' +
+      '<div class="newtx-prev">' + esc(preview) + '</div>' +
+      '<div class="newtx-acts">' +
+      '<button type="button" class="newtx-btn ghost" data-act="newtx-ack">확인</button>' +
+      '<button type="button" class="newtx-btn go" data-act="newtx-view">내역 보기</button>' +
+      '</div></div>';
+  }
+  /* 앱 위쪽 배너와 '거래' 탭 숫자 뱃지 — 바뀐 게 있을 때만 그립니다 */
+  function updateNewTxUI() {
+    var bar = document.getElementById('newtxbar');
+    var badge = document.getElementById('newtxbadge');
+    var list = unseenTxList();
+    var n = list.length;
+    if (bar) {
+      if (!n) { if (!bar.hidden || bar.innerHTML) { bar.hidden = true; bar.innerHTML = ''; } }
+      else {
+        var html = newTxBannerHtml(list);
+        if (bar.innerHTML !== html) bar.innerHTML = html;
+        bar.hidden = false;
+      }
+    }
+    if (badge) {
+      if (!n) { if (!badge.hidden || badge.textContent) { badge.hidden = true; badge.textContent = ''; } }
+      else {
+        var txt = n > 99 ? '99+' : String(n);
+        if (badge.textContent !== txt) badge.textContent = txt;
+        badge.hidden = false;
+      }
+    }
+    var navBtn = document.querySelector('#nav .nav[data-v="list"]');
+    if (navBtn) navBtn.setAttribute('aria-label', n ? ('거래 · 새 내역 ' + n + '건') : '거래');
   }
   function fetchSeed() {
     if (window.__SEED__) return Promise.resolve(window.__SEED__);
@@ -681,6 +853,7 @@
      5. 화면 틀
      ============================================================ */
   function render() {
+    if (S) syncNewTx();   /* 클라우드·로컬에서 새로 들어온 거래가 있는지 확인 (있을 때만 알림) */
     $$('#nav .nav').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === ui.tab); });
     /* 카드실적 탭은 시안대로 파스텔 핑크 화면이라 앱 바탕도 그 탭에서만 핑크로 바뀝니다 */
     try { document.body.classList.toggle('perf-mode', ui.tab === 'perf'); } catch (e) {}
@@ -692,6 +865,8 @@
     else if (ui.tab === 'perf') v.innerHTML = viewPerf();
     else if (ui.tab === 'settings') v.innerHTML = viewSettings();
     if (ui.tab === 'list') { var q = $('#q'); if (q) { q.value = ui.q; } }
+    newTxHL = null;   /* '내역 보기' 새 거래 강조는 이번 화면 한 번만 */
+    updateNewTxUI();
     /* 순서 바꾸기처럼 제자리에 머물러야 하는 동작은 holdScroll()로 잠깐 위치를 잡아 둡니다.
        (클라우드에서 같은 내용이 한 번 더 내려와 다시 그려질 때도 맨 위로 튀지 않게) */
     if (holdY !== null && ui.tab === 'fixed') { window.scrollTo(0, holdY); scrollNextFrame(holdY); }
@@ -2579,15 +2754,16 @@
         '<span class="dsum">' + (daySum ? '지출 ' + Core.money(daySum) : '') + (dayIn ? (daySum ? ' · ' : '') + '수입 ' + Core.money(dayIn) : '') + '</span></div><div class="txlist">');
       groups[d].forEach(function (t) {
         var warn = issMap[t.id] ? '<span class="warn" title="' + esc(issMap[t.id].join(', ')) + '">⚠️</span>' : '';
+        var isNew = !!(newTxHL && newTxHL[txIdOf(t)]);
         var sub = [];
         if (t.cat) sub.push(t.cat);
         if (t.method && t.kind !== '수입') sub.push(t.method);
         if (t.memo) sub.push(t.memo);
         var sign = (t.kind === '지출' || t.kind === '할부') ? '−' : (t.kind === '수입' ? '+' : '');
         var amtTxt = t.kind === '카드할인' ? Core.signed(t.amount) : sign + Core.money(Math.abs(t.amount));
-        out.push('<button class="tx k-' + esc(t.kind) + '" data-act="txopen" data-v="' + esc(t.id) + '">' +
+        out.push('<button class="tx k-' + esc(t.kind) + (isNew ? ' newtx' : '') + '" data-act="txopen" data-v="' + esc(t.id) + '">' +
           '<span class="tc">' + kindIcon(t.kind, 15) + '</span>' +
-          '<span class="tb"><span class="ti">' + esc(t.item || '(항목 없음)') + warn + '</span>' +
+          '<span class="tb"><span class="ti">' + esc(t.item || '(항목 없음)') + warn + (isNew ? '<span class="newtag">새 내역</span>' : '') + '</span>' +
           '<span class="tm">' + esc(sub.join(' · ') || t.kind) + '</span></span>' +
           '<span class="ta num">' + amtTxt + '</span></button>');
       });
@@ -3664,10 +3840,13 @@
             /* 실적 탭의 선결 체크·고정비 연결은 거래를 고쳐도 그대로 둡니다 */
             if (d.prepaid) rec.prepaid = true;
             if (d.fixedId) rec.fixedId = d.fixedId;
+            if (Core.num(d.createdAt) > 0) rec.createdAt = Core.num(d.createdAt);
             S.tx[i] = rec;
           }
         } else {
-          S.tx.push({ id: uid(), date: date, kind: st.d.kind, cat: st.d.cat, item: item, amount: amount, method: method, memo: memo });
+          var newId = uid();
+          S.tx.push({ id: newId, date: date, kind: st.d.kind, cat: st.d.cat, item: item, amount: amount, method: method, memo: memo, createdAt: Date.now() });
+          noteOwnTxSeen(newId);   /* 내가 이 기기에서 넣은 거래는 새 내역 알림 X */
           ui.ym = Core.ymOf(date);
           ui.selDate = date; ui.selWeek = null;   // 달력에서 방금 적은 날을 바로 보여 줌
         }
@@ -4122,6 +4301,13 @@
         };
       }
     } catch (e) {}
+    /* 다른 앱을 보다 돌아오면 그 사이 들어온 새 내역을 다시 확인 (배너·숫자 뱃지만 갱신) */
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && S) { syncNewTx(); updateNewTxUI(); }
+    });
+    window.addEventListener('focus', function () {
+      if (S) { syncNewTx(); updateNewTxUI(); }
+    });
     /* 첫 접속 로그인 화면 */
     var gb = $('#gateBtn');
     if (gb) gb.addEventListener('click', function (e) { e.preventDefault(); gateSubmit(); });
@@ -4361,6 +4547,32 @@
     tseg: function (v) { ui.trendSeg = v; render(); },
     txnew: function () { openTxSheet(null); },
     txopen: function (id) { var t = S.tx.find(function (x) { return x.id === id; }); if (t) openTxSheet(t); },
+    /* 🔔 새로 추가된 내역 배너 — '확인'은 닫기, '내역 보기'는 거래 탭에서 그 줄을 강조해 보여 주고 본 것으로 표시 */
+    'newtx-ack': function () {
+      markTxSeen(unseenTxList().map(txIdOf));
+      haptic(8);
+      updateNewTxUI();
+    },
+    'newtx-view': function () {
+      var list = unseenTxList();
+      if (!list.length) { updateNewTxUI(); return; }
+      var hl = {};
+      list.forEach(function (t) { var id = txIdOf(t); if (id) hl[id] = 1; });
+      var ymHas = list.some(function (t) { return Core.ymOf(t.date) === ui.ym; });
+      markTxSeen(Object.keys(hl));
+      ui.tab = 'list'; ui.listView = 'list';
+      if (!ymHas) ui.ym = Core.ymOf(list[0].date) || ui.ym;
+      ui.fKind = ''; ui.fCat = ''; ui.fMethod = ''; ui.q = '';
+      ui.selDate = ''; ui.selWeek = null;
+      newTxHL = hl;
+      histPush();
+      render();
+      try {
+        var el = document.querySelector('.tx.newtx');
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
+      } catch (e) {}
+      haptic(8);
+    },
     fkind: function (v) { ui.fKind = v; render(); },
     fclear: function () { ui.q = ''; ui.fKind = ''; ui.fCat = ''; ui.fMethod = ''; render(); },
 
@@ -4589,8 +4801,10 @@
       if (p && (p.beforeStart || p.afterEnd)) { toast('이 달에는 나가지 않는 고정비예요'); return; }
       if (p && p.dup) { toast('이번 달엔 이미 들어가 있어요'); return; }
       var dim = Core.daysInMonth(ui.ym), day = Math.min(dim, Math.max(1, parseInt(f.day, 10) || 1));
-      S.tx.push({ id: uid(), fixedId: f.id, date: ui.ym + '-' + (day < 10 ? '0' + day : day), kind: '지출', cat: f.cat,
-        item: f.item, amount: amount, method: f.method, memo: fixedMemo(p) });
+      var newId = uid();
+      S.tx.push({ id: newId, fixedId: f.id, date: ui.ym + '-' + (day < 10 ? '0' + day : day), kind: '지출', cat: f.cat,
+        item: f.item, amount: amount, method: f.method, memo: fixedMemo(p), createdAt: Date.now() });
+      noteOwnTxSeen(newId);
       save(); toast((f.item || '고정비') + ' ' + Core.money(amount) + '원을 ' + mm + '월에 넣었어요');
     },
     fixedtake: function (id) {
@@ -4623,12 +4837,14 @@
         (zeros ? '\n금액이 비어 있는 ' + zeros + '건은 빼고 넣어요.' : ''))) return;
       /* 말일 1건으로 묶기 — fixedId 는 truthy('__batch__')로 두어 고정비 제외 판정(하루치·무지출)이 그대로 돌고,
          어떤 항목들이 묶였는지는 fixedIds 로 남깁니다. 결제수단은 '현금'이라 카드 청구액에 섞이지 않아요. */
+      var batchId = uid();
       S.tx.push({
-        id: uid(), fixedId: '__batch__', fixedIds: adds.map(function (p) { return p.f.id; }),
+        id: batchId, fixedId: '__batch__', fixedIds: adds.map(function (p) { return p.f.id; }),
         date: ui.ym + '-' + (dim < 10 ? '0' + dim : dim),
         kind: '지출', cat: '고정비', item: '고정비 (' + adds.length + '건)', amount: sum,
-        method: '현금', memo: '고정비 일괄 (' + adds.length + '건)'
+        method: '현금', memo: '고정비 일괄 (' + adds.length + '건)', createdAt: Date.now()
       });
+      noteOwnTxSeen(batchId);
       save(); toast('고정비 ' + adds.length + '건(' + Core.money(sum) + '원)을 ' + dim + '일 1건으로 넣었어요');
     },
     fixedunapply: function () {
@@ -4780,6 +4996,7 @@
   /* 검산·확인용(테스트)에서 쓸 수 있게 */
   window.__budget = { get S() { return S; }, get ui() { return ui; }, act: ACT, Core: Core, sha256Hex: sha256Hex,
     render: render, normalize: normalize, fromSeed: fromSeed, pinDigest: pinDigest, Cloud: Cloud, syncBatchFixed: syncBatchFixed,
+    unseenTxList: unseenTxList, syncNewTx: syncNewTx,
     showGate: showGate, hideGate: hideGate, showSplash: showSplash, hideSplash: hideSplash, emptyState: emptyState,
     views: { summary: viewSummary, list: viewList, trend: viewTrend, fixed: viewFixed, perf: viewPerf, settings: viewSettings, bars: svgBars,
       calendar: viewCalendar, txlist: viewTxList, weekBars: weekBars, calAmt: calAmt, haru: haruchiCard } };

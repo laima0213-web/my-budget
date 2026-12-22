@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=50">
+<link rel="stylesheet" href="styles.css?v=51">
 </head>
 <body>
 
@@ -55,6 +55,7 @@
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
     </button>
   </header>
+  <div id="newtxbar" class="newtxbar" hidden></div>
   <main id="view"></main>
 </div>
 
@@ -64,7 +65,7 @@
     <span>요약</span>
   </button>
   <button class="nav" data-act="tab" data-v="list">
-    <span class="ic"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg></span>
+    <span class="ic"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg><span class="navbadge" id="newtxbadge" hidden></span></span>
     <span>거래</span>
   </button>
   <div class="fabwrap"><button class="fab" data-act="txnew" aria-label="거래 추가">＋</button></div>
@@ -86,9 +87,9 @@
 <div id="sheetroot"></div>
 <div id="toast" role="status"></div>
 
-<script src="core.js?v=50"></script>
+<script src="core.js?v=51"></script>
 <script src="cardart.js?v=1"></script>
-<script src="app.js?v=50"></script>
+<script src="app.js?v=51"></script>
 <script src="font-pref.js?v=1"></script>
 </body>
 </html>
