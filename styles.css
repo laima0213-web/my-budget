@@ -1555,6 +1555,16 @@ nav.bottom button.nav .ic{position:relative}
 .ins-tl-bar i{display:block;height:100%;background:var(--sage);border-radius:999px}
 .ins-tl-sub{display:flex;justify-content:space-between;gap:6px;font-size:10px;color:var(--ink3);font-weight:700;margin-top:3px}
 .ins-tl-axis{display:flex;justify-content:space-between;font-size:10px;color:var(--ink3);font-weight:700;margin-top:5px;padding-top:4px;border-top:1px dashed var(--line)}
+/* v60: 그래프 타임라인 행 → 계약 상세 시트(모달) */
+.ins-dsheet-top{padding:0 0 10px;border-bottom:1px dashed var(--line)}
+.ins-dsheet-badges{display:flex;flex-wrap:wrap;gap:4px}
+.ins-dsheet-top .ins-prog{margin-top:8px}
+.ins-dsheet .ins-body{padding:0;border-top:0}
+.ins-dsheet .ins-body>.ins-sec:first-child{margin-top:0;padding-top:0;border-top:0}
+.ins-dt-tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
+.ins-dt-memo{font-size:12px;color:var(--ink);line-height:1.5;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.ins-dsheet-foot{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.ins-dsheet-foot .btnrow{margin-top:0}
 
 /* ----- 보험 편집 시트 (v54) ----- */
 .ins-fsec{font-size:12px;font-weight:800;color:#244939;margin:14px 0 6px;padding-top:10px;border-top:1px dashed var(--line)}

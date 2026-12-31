@@ -4308,13 +4308,11 @@
   }
 
   /* ---------- 화면 1: 보험 홈 ---------- */
-  function insPolCard(p) {
-    var open = !!ui.insOpen[p.id];
+  function insPolBadges(p) {
     var m = insMember(p.owner);
     var fx = insFixedOf(p);
-    var pr = insProgress(p);
     var nr = insNearestRider(p);
-    var badges = '<span class="ins-b owner">' + esc(m.name) + '</span>' +
+    return '<span class="ins-b owner">' + esc(m.name) + '</span>' +
       '<span class="ins-b cat">' + esc(p.cat) + '</span>' +
       insMaturityBadge(p) +
       (p.type === '저축' && p.cat !== '연금/저축' ? '<span class="ins-b save">저축</span>' : '') +
@@ -4327,6 +4325,11 @@
       (p.statusNote ? '<span class="ins-b note">' + esc(p.statusNote) + '</span>' : '') +
       (p.ended ? '<span class="ins-b off">종료(보관)</span>' : '') +
       (p.reviewTag && p.reviewTag !== '유지' ? '<span class="ins-b rv' + (p.reviewTag === '중복주의' || p.reviewTag === '해지 예정' ? ' warn' : '') + '">' + esc(p.reviewTag) + '</span>' : '');
+  }
+  function insPolCard(p) {
+    var open = !!ui.insOpen[p.id];
+    var pr = insProgress(p);
+    var badges = insPolBadges(p);
     var h = '<div class="ins-pol' + (open ? ' open' : '') + '" id="insPol-' + esc(p.id) + '">' +
       '<button type="button" class="ins-pol-h" data-act="insopen" data-v="' + esc(p.id) + '" aria-expanded="' + open + '">' +
       '<span class="ins-pol-main">' +
@@ -4337,149 +4340,165 @@
       '</span>' +
       '<span class="ins-pol-right"><span class="ins-prem num">' + esc(insPremTxt(p)) + '</span><span class="ins-chev">' + ic('chev', 16) + '</span></span>' +
       '</button>';
-    if (open) {
-      var kv = [];
-      var tp = insTotalPaid(p);
-      var ph = p.csPhone || p.phone || '';
-      kv.push(['보험사', esc(p.carrier || '—')]);
-      if (p.policyNo) kv.push(['증권번호', esc(p.policyNo)]);
-      if (p.startAt || p.endAt) kv.push(['가입·만기', (p.startAt ? esc(p.startAt) : '—') + ' ~ ' + (p.endAt ? esc(p.endAt) : '계속')]);
-      if (p.endAt) {
-        var dd = insDday(p);
-        kv.push(['만기·갱신', esc(p.endAt) + (dd == null ? '' : (dd < 0 ? ' · 지남' : (dd <= 90 ? ' · D-' + dd : '')))]);
-      }
-      kv.push(['피보험자', esc(m.name)]);
-      if (p.contractor) kv.push(['계약자', esc(p.contractor)]);
-      if (p.beneficiary) {
-        var benChk = /확인/.test(p.beneficiary);
-        var benTxt = p.beneficiary.replace(/확인\s*필요/g, '').trim();
-        kv.push(['수익자', (benTxt ? esc(benTxt) + ' ' : '') + (benChk ? '<span class="ins-mini-warn">확인 필요</span>' : '')]);
-      }
-      if (p.payTotal > 0) kv.push(['납입기간', p.payTotal + '회' + (p.payTotal >= 12 && p.payTotal % 12 === 0 ? ' (' + (p.payTotal / 12) + '년납)' : '')]);
-      if (pr) kv.push(['남은 납입', (pr.cur >= pr.total ? '납입 완료' : '남은 ' + (pr.total - pr.cur) + '회')]);
-      kv.push(['월 보험료', esc(insPremTxt(p))]);
-      kv.push(['총 납입액', '<span class="num">' + Core.money(tp.amt) + '원</span> <span class="tiny muted">' + (tp.auto ? '자동 계산' : '직접 입력') + '</span>']);
-      kv.push(['해지환급금', p.surrenderValue > 0 ? '<span class="num">' + Core.money(p.surrenderValue) + '원</span>' : '0원' + (/미지급/.test(insNeedle(p)) ? ' <span class="tiny muted">(해약환급금 미지급형)</span>' : '')]);
-      if (p.payDay) kv.push(['자동이체일', '매월 ' + esc(p.payDay) + '일' + (p.payMode === 'monthly' ? '' : ' (' + esc(insPayLabel(p.payMode)) + ')')]);
-      if (p.bankName) kv.push(['납입 계좌', esc(p.bankName)]);
-      kv.push(['미납 여부', p.unpaid ? '<b class="ins-warn-t">미납 있음</b>' : '없음']);
-      kv.push(['실효 위험', p.lapseRisk ? '<b class="ins-warn-t">주의 — 실효 위험</b>' : '없음']);
-      if (fx) kv.push(['고정비 연동', esc(fx.item || '고정비') + (fx.day ? ' · 매월 ' + esc(fx.day) + '일' : ' · 결제일 미입력') + ' · ' + Core.money(fx.amount) + '원']);
-      else kv.push(['고정비 연동', '연결 안 됨']);
+    if (open) h += insPolBodyHtml(p, false);
+    h += '</div>';
+    return h;
+  }
+  /* v60: 계약 상세 내용 — 보험 홈 펼침 카드와 그래프 타임라인 상세 시트가 함께 씁니다.
+     sheetMode=true 이면 편집 버튼 없이 읽기 전용(검토 메모·청구 기록 버튼 없음)으로 그립니다 */
+  function insPolBodyHtml(p, sheetMode) {
+    var m = insMember(p.owner);
+    var fx = insFixedOf(p);
+    var pr = insProgress(p);
+    var ph = p.csPhone || p.phone || '';
+    var kv = [];
+    var tp = insTotalPaid(p);
+    kv.push(['보험사', esc(p.carrier || '—')]);
+    if (p.policyNo) kv.push(['증권번호', esc(p.policyNo)]);
+    if (p.startAt || p.endAt) kv.push(['가입·만기', (p.startAt ? esc(p.startAt) : '—') + ' ~ ' + (p.endAt ? esc(p.endAt) : '계속')]);
+    if (p.endAt) {
+      var dd = insDday(p);
+      kv.push(['만기·갱신', esc(p.endAt) + (dd == null ? '' : (dd < 0 ? ' · 지남' : (dd <= 90 ? ' · D-' + dd : '')))]);
+    }
+    kv.push(['피보험자', esc(m.name)]);
+    if (p.contractor) kv.push(['계약자', esc(p.contractor)]);
+    if (p.beneficiary) {
+      var benChk = /확인/.test(p.beneficiary);
+      var benTxt = p.beneficiary.replace(/확인\s*필요/g, '').trim();
+      kv.push(['수익자', (benTxt ? esc(benTxt) + ' ' : '') + (benChk ? '<span class="ins-mini-warn">확인 필요</span>' : '')]);
+    }
+    if (p.payTotal > 0) kv.push(['납입기간', p.payTotal + '회' + (p.payTotal >= 12 && p.payTotal % 12 === 0 ? ' (' + (p.payTotal / 12) + '년납)' : '')]);
+    if (pr) kv.push(['남은 납입', (pr.cur >= pr.total ? '납입 완료' : '남은 ' + (pr.total - pr.cur) + '회')]);
+    kv.push(['월 보험료', esc(insPremTxt(p))]);
+    kv.push(['총 납입액', '<span class="num">' + Core.money(tp.amt) + '원</span> <span class="tiny muted">' + (tp.auto ? '자동 계산' : '직접 입력') + '</span>']);
+    kv.push(['해지환급금', p.surrenderValue > 0 ? '<span class="num">' + Core.money(p.surrenderValue) + '원</span>' : '0원' + (/미지급/.test(insNeedle(p)) ? ' <span class="tiny muted">(해약환급금 미지급형)</span>' : '')]);
+    if (p.payDay) kv.push(['자동이체일', '매월 ' + esc(p.payDay) + '일' + (p.payMode === 'monthly' ? '' : ' (' + esc(insPayLabel(p.payMode)) + ')')]);
+    if (p.bankName) kv.push(['납입 계좌', esc(p.bankName)]);
+    kv.push(['미납 여부', p.unpaid ? '<b class="ins-warn-t">미납 있음</b>' : '없음']);
+    kv.push(['실효 위험', p.lapseRisk ? '<b class="ins-warn-t">주의 — 실효 위험</b>' : '없음']);
+    if (fx) kv.push(['고정비 연동', esc(fx.item || '고정비') + (fx.day ? ' · 매월 ' + esc(fx.day) + '일' : ' · 결제일 미입력') + ' · ' + Core.money(fx.amount) + '원']);
+    else kv.push(['고정비 연동', '연결 안 됨']);
 
-      /* 보장 내용 */
-      /* 주계약 대표 금액과 특약 중 그 갈래의 최대 금액(오늘 기준) */
-      var cc = insPolicyCatsAt(p, insTodayYear());
-      var covRows = [
-        ['사망', cc.death ? insWon(cc.death) : '—'],
-        ['암 진단비', cc.cancer ? insWon(cc.cancer) : '—'],
-        ['뇌 진단비', cc.brain ? insWon(cc.brain) : '—'],
-        ['심장 진단비', cc.heart ? insWon(cc.heart) : '—'],
-        ['수술비', cc.surgery ? insWon(cc.surgery) : '—'],
-        ['입원일당', cc.hospital ? insWon(cc.hospital) + ' /일' : '—'],
-        ['기타 정액', cc.other ? insWon(cc.other) : '—']
-      ];
-      var covKv = covRows.map(function (r) { return '<dt>' + r[0] + '</dt><dd class="num">' + r[1] + '</dd>'; }).join('');
-      covKv += '<dt>실손</dt><dd>' + (p.lossCover || p.cat === '실손' ? '가입' + (p.lossDeductible ? ' · ' + esc(p.lossDeductible) : '') : '해당 없음') + '</dd>';
-      covKv += '<dt>갱신형 여부</dt><dd>' + (p.renewType === '갱신형' ? '갱신형 (갱신 때 보험료 인상 가능)' : p.renewType === '비갱신형' ? '비갱신형' : '—') + '</dd>';
-      if (p.coverageStart) covKv += '<dt>보장 시작일</dt><dd>' + esc(p.coverageStart) + '</dd>';
-      if (p.waitingNote) covKv += '<dt>면책·감액</dt><dd>' + esc(p.waitingNote) + '</dd>';
-      if (p.coverage) covKv += '<dt>핵심 보장</dt><dd>' + esc(p.coverage) + '</dd>';
+    /* 보장 내용 */
+    /* 주계약 대표 금액과 특약 중 그 갈래의 최대 금액(오늘 기준) */
+    var cc = insPolicyCatsAt(p, insTodayYear());
+    var covRows = [
+      ['사망', cc.death ? insWon(cc.death) : '—'],
+      ['암 진단비', cc.cancer ? insWon(cc.cancer) : '—'],
+      ['뇌 진단비', cc.brain ? insWon(cc.brain) : '—'],
+      ['심장 진단비', cc.heart ? insWon(cc.heart) : '—'],
+      ['수술비', cc.surgery ? insWon(cc.surgery) : '—'],
+      ['입원일당', cc.hospital ? insWon(cc.hospital) + ' /일' : '—'],
+      ['기타 정액', cc.other ? insWon(cc.other) : '—']
+    ];
+    var covKv = covRows.map(function (r) { return '<dt>' + r[0] + '</dt><dd class="num">' + r[1] + '</dd>'; }).join('');
+    covKv += '<dt>실손</dt><dd>' + (p.lossCover || p.cat === '실손' ? '가입' + (p.lossDeductible ? ' · ' + esc(p.lossDeductible) : '') : '해당 없음') + '</dd>';
+    covKv += '<dt>갱신형 여부</dt><dd>' + (p.renewType === '갱신형' ? '갱신형 (갱신 때 보험료 인상 가능)' : p.renewType === '비갱신형' ? '비갱신형' : '—') + '</dd>';
+    if (p.coverageStart) covKv += '<dt>보장 시작일</dt><dd>' + esc(p.coverageStart) + '</dd>';
+    if (p.waitingNote) covKv += '<dt>면책·감액</dt><dd>' + esc(p.waitingNote) + '</dd>';
+    if (p.coverage) covKv += '<dt>핵심 보장</dt><dd>' + esc(p.coverage) + '</dd>';
 
-      /* 특약 목록 */
-      var riders = insRiders(p);
-      var riderHtml = '';
-      if (riders.length) {
-        riderHtml = '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('shield', 13) + ' 특약 목록 <span class="sub">' + riders.length + '개</span></div>' +
-          '<div class="ins-riders">' + riders.map(function (r) {
-            return '<div class="ins-rider" id="insRider-' + esc(p.id) + '-' + esc(r.id) + '">' +
-              '<div class="ins-rider-l1"><span class="nm">' + esc(r.name) + '</span><span class="amt num">' + (r.amount > 0 ? insWon(r.amount) : '—') + '</span></div>' +
-              '<div class="ins-rider-l2">' + (r.endAt ? '<span class="dt num">만기·갱신 ' + esc(r.endAt) + '</span>' : '') +
-              (r.renew ? '<span class="ins-b rv">갱신형</span>' : '') + insRiderBadge(r) + '</div></div>';
-          }).join('') + '</div>';
-      }
+    /* 특약 목록 */
+    var riders = insRiders(p);
+    var riderHtml = '';
+    if (riders.length) {
+      riderHtml = '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('shield', 13) + ' 특약 목록 <span class="sub">' + riders.length + '개</span></div>' +
+        '<div class="ins-riders">' + riders.map(function (r) {
+          return '<div class="ins-rider" id="insRider-' + esc(p.id) + '-' + esc(r.id) + '">' +
+            '<div class="ins-rider-l1"><span class="nm">' + esc(r.name) + '</span><span class="amt num">' + (r.amount > 0 ? insWon(r.amount) : '—') + '</span></div>' +
+            '<div class="ins-rider-l2">' + (r.endAt ? '<span class="dt num">만기·갱신 ' + esc(r.endAt) + '</span>' : '') +
+            (r.renew ? '<span class="ins-b rv">갱신형</span>' : '') + insRiderBadge(r) + '</div></div>';
+        }).join('') + '</div>';
+    }
 
-      /* 유형별 특화 */
-      var spec = [];
-      if (p.cat === '연금/저축' || p.pensionAge || p.pensionAmount || p.withdrawOk) {
-        if (p.pensionAge) spec.push(['연금 개시 나이', p.pensionAge + '세']);
-        if (p.pensionAmount) spec.push(['예상 연금액', insWon(p.pensionAmount) + (p.pensionAmount >= 10000 ? '' : '')]);
-        if (p.pensionAge || p.pensionAmount || p.withdrawOk) spec.push(['중도인출', p.withdrawOk ? '가능' : '불가']);
-      }
-      if (p.cat === '자동차/운전자' || p.autoExpiry || p.driverCoverage) {
-        if (p.autoExpiry) spec.push(['자동차보험 만기일', esc(p.autoExpiry) + (insDays(p.autoExpiry) != null ? ' · ' + insDayChip(insDays(p.autoExpiry), '') : '')]);
-        if (p.driverCoverage) spec.push(['운전자보장', esc(p.driverCoverage)]);
-      }
-      if (p.cat === '집/화재' || p.homeLiability) {
-        if (p.homeLiability) spec.push(['화재·주택·배상책임', esc(p.homeLiability)]);
-      }
-      if (p.cat === '치아/간병' || p.dentalCareNote) {
-        if (p.dentalCareNote) spec.push(['치아·간병·치매', esc(p.dentalCareNote)]);
-      }
-      var specHtml = spec.length ? '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('tag', 13) + ' 유형별 특화</div>' +
-        '<dl class="ins-kv ins-kv-tight">' + spec.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>' : '';
+    /* 유형별 특화 */
+    var spec = [];
+    if (p.cat === '연금/저축' || p.pensionAge || p.pensionAmount || p.withdrawOk) {
+      if (p.pensionAge) spec.push(['연금 개시 나이', p.pensionAge + '세']);
+      if (p.pensionAmount) spec.push(['예상 연금액', insWon(p.pensionAmount) + (p.pensionAmount >= 10000 ? '' : '')]);
+      if (p.pensionAge || p.pensionAmount || p.withdrawOk) spec.push(['중도인출', p.withdrawOk ? '가능' : '불가']);
+    }
+    if (p.cat === '자동차/운전자' || p.autoExpiry || p.driverCoverage) {
+      if (p.autoExpiry) spec.push(['자동차보험 만기일', esc(p.autoExpiry) + (insDays(p.autoExpiry) != null ? ' · ' + insDayChip(insDays(p.autoExpiry), '') : '')]);
+      if (p.driverCoverage) spec.push(['운전자보장', esc(p.driverCoverage)]);
+    }
+    if (p.cat === '집/화재' || p.homeLiability) {
+      if (p.homeLiability) spec.push(['화재·주택·배상책임', esc(p.homeLiability)]);
+    }
+    if (p.cat === '치아/간병' || p.dentalCareNote) {
+      if (p.dentalCareNote) spec.push(['치아·간병·치매', esc(p.dentalCareNote)]);
+    }
+    var specHtml = spec.length ? '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('tag', 13) + ' 유형별 특화</div>' +
+      '<dl class="ins-kv ins-kv-tight">' + spec.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>' : '';
 
-      /* 보험계약대출 */
-      var loanHtml = '';
-      if (p.loanBalance > 0 || p.loanRate > 0) {
-        loanHtml = '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('coin', 13) + ' 보험계약대출</div>' +
-          '<dl class="ins-kv ins-kv-tight">' +
-          (p.loanBalance > 0 ? '<dt>대출 잔액</dt><dd class="num">' + Core.money(p.loanBalance) + '원</dd>' : '') +
-          (p.loanRate > 0 ? '<dt>이자율</dt><dd class="num">연 ' + p.loanRate + '%</dd>' : '') + '</dl>';
-      }
+    /* 보험계약대출 */
+    var loanHtml = '';
+    if (p.loanBalance > 0 || p.loanRate > 0) {
+      loanHtml = '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('coin', 13) + ' 보험계약대출</div>' +
+        '<dl class="ins-kv ins-kv-tight">' +
+        (p.loanBalance > 0 ? '<dt>대출 잔액</dt><dd class="num">' + Core.money(p.loanBalance) + '원</dd>' : '') +
+        (p.loanRate > 0 ? '<dt>이자율</dt><dd class="num">연 ' + p.loanRate + '%</dd>' : '') + '</dl>';
+    }
 
-      /* 담당 설계사 / 고객센터 */
-      var personHtml = '';
-      if (p.agentName || p.agentPhone || ph) {
-        personHtml = '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('phone', 13) + ' 담당 설계사 · 고객센터</div><div class="ins-links">';
-        if (ph) personHtml += '<a class="ins-link" href="tel:' + esc(insTel(ph)) + '">' + ic('phone', 13) + '고객센터 ' + esc(ph) + '</a>' +
-          '<button type="button" class="ins-link alt" data-act="inscopy" data-copy="' + esc(ph) + '">복사</button>';
-        if (p.agentPhone) personHtml += '<a class="ins-link alt" href="tel:' + esc(insTel(p.agentPhone)) + '">' + ic('phone', 13) + '설계사 ' + esc(p.agentName || '') + ' ' + esc(p.agentPhone) + '</a>';
-        if (p.link) personHtml += '<a class="ins-link alt" href="' + esc(insHref(p.link)) + '" target="_blank" rel="noopener noreferrer">' + ic('ext', 13) + '청구 앱/웹 바로가기</a>';
-        personHtml += '</div>';
-      } else if (p.link) {
-        personHtml = '<div class="ins-links"><a class="ins-link alt" href="' + esc(insHref(p.link)) + '" target="_blank" rel="noopener noreferrer">' + ic('ext', 13) + '청구 앱/웹 바로가기</a></div>';
-      }
+    /* 담당 설계사 / 고객센터 */
+    var personHtml = '';
+    if (p.agentName || p.agentPhone || ph) {
+      personHtml = '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('phone', 13) + ' 담당 설계사 · 고객센터</div><div class="ins-links">';
+      if (ph) personHtml += '<a class="ins-link" href="tel:' + esc(insTel(ph)) + '">' + ic('phone', 13) + '고객센터 ' + esc(ph) + '</a>' +
+        '<button type="button" class="ins-link alt" data-act="inscopy" data-copy="' + esc(ph) + '">복사</button>';
+      if (p.agentPhone) personHtml += '<a class="ins-link alt" href="tel:' + esc(insTel(p.agentPhone)) + '">' + ic('phone', 13) + '설계사 ' + esc(p.agentName || '') + ' ' + esc(p.agentPhone) + '</a>';
+      if (p.link) personHtml += '<a class="ins-link alt" href="' + esc(insHref(p.link)) + '" target="_blank" rel="noopener noreferrer">' + ic('ext', 13) + '청구 앱/웹 바로가기</a>';
+      personHtml += '</div>';
+    } else if (p.link) {
+      personHtml = '<div class="ins-links"><a class="ins-link alt" href="' + esc(insHref(p.link)) + '" target="_blank" rel="noopener noreferrer">' + ic('ext', 13) + '청구 앱/웹 바로가기</a></div>';
+    }
 
-      /* 청구 기록 (계약별) + 청구 기한 3년 안내 */
-      var myClaims = (S.insurance.claims || []).filter(function (c) { return c.policyId === p.id; });
-      var claimHtml = '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('receipt', 13) + ' 청구 기록 <span class="sub">' + myClaims.length + '건</span></div>' +
-        '<p class="hint" style="margin:0 0 6px">실손·입원비 청구 기한은 진료일부터 <b>3년</b>이에요. 기록을 남기면 기한을 세어 드려요.</p>';
-      if (!myClaims.length) claimHtml += '<p class="hint" style="margin:2px 0 6px">아직 청구 기록이 없어요.</p>';
-      myClaims.forEach(function (c) {
-        claimHtml += insClaimRow(c);
-      });
-      claimHtml += '<button type="button" class="btn ghost sm" data-act="insclaimaddp" data-v="' + esc(p.id) + '" style="margin-top:6px">＋ 청구 기록 추가</button>';
+    /* 청구 기록 (계약별) + 청구 기한 3년 안내 */
+    var myClaims = (S.insurance.claims || []).filter(function (c) { return c.policyId === p.id; });
+    var claimHtml = '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('receipt', 13) + ' 청구 기록 <span class="sub">' + myClaims.length + '건</span></div>' +
+      '<p class="hint" style="margin:0 0 6px">실손·입원비 청구 기한은 진료일부터 <b>3년</b>이에요. 기록을 남기면 기한을 세어 드려요.</p>';
+    if (!myClaims.length) claimHtml += '<p class="hint" style="margin:2px 0 6px">아직 청구 기록이 없어요.</p>';
+    myClaims.forEach(function (c) {
+      claimHtml += insClaimRow(c, sheetMode);
+    });
+    if (!sheetMode) claimHtml += '<button type="button" class="btn ghost sm" data-act="insclaimaddp" data-v="' + esc(p.id) + '" style="margin-top:6px">＋ 청구 기록 추가</button>';
 
-      /* 고지 사항 */
-      var discHtml = p.disclosures ? '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('lock', 13) + ' 고지 사항 <span class="sub">비공개 저장</span></div>' +
-        '<div class="ins-disc">' + esc(p.disclosures) + '</div>' : '';
+    /* 고지 사항 */
+    var discHtml = p.disclosures ? '<div class="ins-sub-ttl" style="margin-top:12px">' + ic('lock', 13) + ' 고지 사항 <span class="sub">비공개 저장</span></div>' +
+      '<div class="ins-disc">' + esc(p.disclosures) + '</div>' : '';
 
-      /* 검토 메모 */
-      var rv = '<div class="ins-rev" style="margin-top:12px"><div class="ttl">검토 메모</div><div class="chips">' +
+    /* 검토 메모 — 시트에서는 읽기 전용으로 보여 주고 고치기는 보험 홈에서 */
+    var rv;
+    if (sheetMode) {
+      var rvTag = p.reviewTag || '';
+      rv = '<div class="ins-rev" style="margin-top:12px"><div class="ttl">검토 메모</div>' +
+        (rvTag ? '<div class="ins-dt-tags"><span class="ins-b rv' + (rvTag === '중복주의' || rvTag === '해지 예정' ? ' warn' : '') + '">' + esc(rvTag) + '</span></div>' : '') +
+        (p.reviewMemo ? '<div class="ins-dt-memo">' + esc(p.reviewMemo) + '</div>' : '') +
+        (!rvTag && !p.reviewMemo ? '<div class="tiny muted">아직 검토 태그나 메모가 없어요.</div>' : '') +
+        '</div>';
+    } else {
+      rv = '<div class="ins-rev" style="margin-top:12px"><div class="ttl">검토 메모</div><div class="chips">' +
         INS.REVIEW_TAGS.map(function (t) {
           var warn = (t === '중복주의' || t === '해지 예정');
           return '<button type="button" class="chip mini' + (p.reviewTag === t ? ' on' : '') + (warn ? ' warn' : '') + '" data-act="insrtag" data-v="' + esc(p.id + '|' + t) + '" aria-pressed="' + (p.reviewTag === t) + '">' + esc(t) + '</button>';
         }).join('') + '</div>' +
         '<textarea id="insMemo-' + esc(p.id) + '" rows="3" placeholder="예: 유사 보장 겹침 · 갱신 때 비교">' + esc(p.reviewMemo || '') + '</textarea>' +
         '<div class="ins-rev-save"><button type="button" class="mini" data-act="insrsave" data-v="' + esc(p.id) + '">메모 저장</button></div></div>';
-      var acts = '<div class="ins-acts">' +
-        '<button type="button" class="ins-act" data-act="insedit" data-v="' + esc(p.id) + '">편집</button>' +
-        '<button type="button" class="ins-act" data-act="insend" data-v="' + esc(p.id) + '">' + (p.ended ? '되돌리기' : '종료(보관)') + '</button>' +
-        '<button type="button" class="ins-act del" data-act="insdel" data-v="' + esc(p.id) + '">삭제</button></div>';
-      h += '<div class="ins-body">' +
-        (p.memo ? '<p class="ins-memo">' + esc(p.memo) + '</p>' : '') +
-        '<div class="ins-sec">기본 정보</div>' +
-        '<dl class="ins-kv">' + kv.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>' +
-        '<div class="ins-sec">보장 내용</div>' +
-        '<dl class="ins-kv ins-kv-tight">' + covKv + '</dl>' +
-        riderHtml + specHtml + loanHtml + personHtml + claimHtml + discHtml + rv + acts + '</div>';
     }
-    h += '</div>';
-    return h;
+    var acts = sheetMode ? '' : '<div class="ins-acts">' +
+      '<button type="button" class="ins-act" data-act="insedit" data-v="' + esc(p.id) + '">편집</button>' +
+      '<button type="button" class="ins-act" data-act="insend" data-v="' + esc(p.id) + '">' + (p.ended ? '되돌리기' : '종료(보관)') + '</button>' +
+      '<button type="button" class="ins-act del" data-act="insdel" data-v="' + esc(p.id) + '">삭제</button></div>';
+    return '<div class="ins-body">' +
+      (p.memo ? '<p class="ins-memo">' + esc(p.memo) + '</p>' : '') +
+      '<div class="ins-sec">기본 정보</div>' +
+      '<dl class="ins-kv">' + kv.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>' +
+      '<div class="ins-sec">보장 내용</div>' +
+      '<dl class="ins-kv ins-kv-tight">' + covKv + '</dl>' +
+      riderHtml + specHtml + loanHtml + personHtml + claimHtml + discHtml + rv + acts + '</div>';
   }
-  /* 계약 카드 안의 청구 기록 한 줄 */
-  function insClaimRow(c) {
+  /* 계약 카드 안의 청구 기록 한 줄 — ro=true(시트 읽기 전용)이면 수정·지우기 버튼을 뺍니다 */
+  function insClaimRow(c, ro) {
     var cls = c.status === '지급' ? 'done' : (c.status === '청구완료' ? 'ing' : (c.status === '거절' ? 'rej' : 'ready'));
     var dl = insClaimDeadline(c);
     var dlTxt = '';
@@ -4493,8 +4512,8 @@
       '<div class="ins-claim-l2">' + esc(c.place || '사유 없음') + (c.policy ? ' · ' + esc(c.policy) : '') + '</div>' +
       ((c.paid || c.memo) ? '<div class="ins-claim-l3">' + (c.paid ? '입금 ' + Core.money(c.paid) + '원 ' : '') + esc(c.memo || '') + '</div>' : '') +
       (dlTxt ? '<div class="ins-claim-dl">' + dlTxt + '</div>' : '') +
-      '<div class="ins-claim-acts"><button type="button" class="mini" data-act="insclaimedit" data-v="' + esc(c.id) + '">수정</button>' +
-      '<button type="button" class="mini del" data-act="insclaimdel" data-v="' + esc(c.id) + '">지우기</button></div></div>';
+      (ro ? '' : '<div class="ins-claim-acts"><button type="button" class="mini" data-act="insclaimedit" data-v="' + esc(c.id) + '">수정</button>' +
+      '<button type="button" class="mini del" data-act="insclaimdel" data-v="' + esc(c.id) + '">지우기</button></div>') + '</div>';
   }
   /* 3대 핵심 강조 — 자동차 만기 D-day · 특약 만기 예정 · 긴급용 요약 보기 */
   function insHighlightHtml() {
@@ -5041,9 +5060,9 @@
     rows.forEach(function (r) {
       var left = (r.s - minS) / span * 100, width = Math.max(r.pr.total / span * 100, 5);
       var done = r.pr.cur >= r.pr.total;
-      /* v59: 행을 누르면 보험 홈 그 계약 카드로 이동 · 제목 앞에 가족 이름표(개인 DB 이름) */
+      /* v60: 행을 누르면 그래프 탭·스크롤은 그대로 둔 채 그 계약 상세 시트를 엽니다 · 제목 앞에 가족 이름표(개인 DB 이름) */
       var ownNm = insMember(r.p.owner).name;
-      out.push('<button type="button" class="ins-tl-row" data-act="insjump" data-v="' + esc(r.p.id) + '" aria-label="' + esc(ownNm + ' ' + (r.p.carrier || '') + ' ' + (r.p.name || '') + ' 계약 보기') + '">' +
+      out.push('<button type="button" class="ins-tl-row" data-act="insdetail" data-v="' + esc(r.p.id) + '" aria-label="' + esc(ownNm + ' ' + (r.p.carrier || '') + ' ' + (r.p.name || '') + ' 상세 보기') + '">' +
         '<span class="ins-tl-body">' +
         '<span class="ins-tl-top"><span class="nm"><span class="ins-b owner ow">' + esc(ownNm) + '</span>' + esc(r.p.carrier) + ' ' + esc(r.p.name) + '</span>' +
         '<span class="st num">' + (done ? '납입 완료' : '남은 ' + Core.money(r.pr.total - r.pr.cur) + '회') + '</span></span>' +
@@ -5089,13 +5108,62 @@
     return out.join('');
   }
   function insGraphHtml() {
+    /* v60: 그래프 탭은 실제 데이터 기반 4종만 (가족별 월 보험료 비중·나이대별 보장 금액 변화·진단비 보장 비교·납입 완료 시점 타임라인).
+       '우리집 보장 진단'(6각 레이더)·'항목별 점수' 카드는 은혜님 요청(12-31)으로 화면에서 빼 둡니다.
+       insurance/radar 데이터는 그대로 두고 insRadarHtml() 함수도 남겨 두어 나중에 다시 쓸 수 있게 합니다. */
     var out = [];
     out.push(insDonutHtml());
     out.push(insStepHtml());
     out.push(insDiagCompareHtml());
     out.push(insTimelineHtml());
-    out.push(insRadarHtml());
     return out.join('');
+  }
+
+  /* v60: 그래프 '납입 완료 시점 타임라인' 행 → 계약 상세 시트(모달)
+     · 그래프 탭과 스크롤 위치는 그대로 두고 시트만 띄웁니다(보험 홈으로 옮기지 않음)
+     · history 칸을 하나 쌓아 두어 폰 뒤로가기(popstate)로 이 시트만 닫히고 그래프 그 자리로 돌아옵니다
+     · 닫기 버튼으로 닫아도 쌓은 칸을 되돌려(history.back) 기록이 남지 않게 합니다 */
+  var insSheetPopping = false;   /* popstate가 시트를 닫는 중인지(닫기 버튼으로 닫는 것과 구분) */
+  function insDetailSheet(p) {
+    if (!p) return null;
+    var pr = insProgress(p);
+    var body = '<div class="ins ins-dsheet">' +
+      '<div class="ins-dsheet-top"><div class="ins-dsheet-badges">' + insPolBadges(p) + '</div>' +
+      (pr ? '<div class="ins-prog"><span class="bar"><i style="width:' + pr.pct + '%"></i></span><span class="lb num">' + pr.cur + '/' + pr.total + '회 납입</span></div>' : '') +
+      '</div>' +
+      insPolBodyHtml(p, true) +
+      '<div class="ins-dsheet-foot"><div class="btnrow">' +
+      '<button type="button" class="btn ghost" data-close="1">닫기</button>' +
+      '<button type="button" class="btn" data-act="insdhome" data-v="' + esc(p.id) + '">보험 홈에서 편집</button>' +
+      '</div></div></div>';
+    var w = sheet(((p.carrier ? p.carrier + ' ' : '') + (p.name || '보험 상세')).trim(), body);
+    w.insSheetId = p.id;
+    var pushed = false;
+    if (HIST_ON && window.history && history.pushState) {
+      try {
+        var st = histSnap();
+        st.insSheet = p.id;
+        history.pushState(st, '');
+        pushed = true;
+      } catch (e) {}
+    }
+    var rawClose = w.close;
+    var backPending = false;
+    w.close = function () {
+      if (w._insClosed) return;
+      if (insSheetPopping) { w._insClosed = true; rawClose(); return; }
+      if (backPending) return;
+      /* 닫기 버튼·배경 탭: 쌓아 둔 칸이 아직 맨 위면 back()으로 되돌리고 popstate가 닫게 합니다 */
+      if (pushed && histState() && histState().insSheet === p.id) {
+        backPending = true;
+        try { history.back(); } catch (e) { backPending = false; w._insClosed = true; rawClose(); }
+        setTimeout(function () { if (!w._insClosed) { w._insClosed = true; rawClose(); } }, 400);
+        return;
+      }
+      w._insClosed = true;
+      rawClose();
+    };
+    return w;
   }
 
   function viewInsurance() {
@@ -5932,7 +6000,8 @@
     /* 열려 있는 시트가 있으면 뒤로가기는 그 시트부터 닫습니다 (앱을 나가지 않게) */
     if (sheetStack.length) {
       var top = sheetStack[sheetStack.length - 1];
-      if (top && top.close) top.close();
+      insSheetPopping = true;
+      try { if (top && top.close) top.close(); } finally { insSheetPopping = false; }
       histReplace();   /* 방금 지나온 칸을 지금 화면으로 다시 적어 단계가 어긋나지 않게 */
       return;
     }
@@ -6084,7 +6153,23 @@
       ui.insOpen[pid] = true;
       insSave('#insRider-' + pid + '-' + rid);
     },
-    /* v59: 그래프 '납입 완료 시점 타임라인' 행 → 보험 홈 그 계약 카드 펼쳐 이동 (데이터 변경 없음 · 저장 안 함) */
+    /* v60: 그래프 '납입 완료 시점 타임라인' 행 → 상세 시트 (그래프 탭·스크롤 유지 · 데이터 변경 없음) */
+    insdetail: function (v) {
+      var p = insFind(v);
+      if (!p) return;
+      insDetailSheet(p);
+    },
+    /* v60: 상세 시트의 '보험 홈에서 편집' — 시트를 닫고 보험 홈 그 계약 카드를 펼쳐 이동 */
+    insdhome: function (v) {
+      var p = insFind(v);
+      if (!p) return;
+      ACT.insjump(v);
+      var w = null;
+      sheetStack.forEach(function (x) { if (x.insSheetId === p.id) w = x; });
+      if (w && w.close) w.close();
+    },
+    /* v59: 그래프 '납입 완료 시점 타임라인' 행 → 보험 홈 그 계약 카드 펼쳐 이동 (데이터 변경 없음 · 저장 안 함)
+       (v60부터 타임라인 행은 insdetail 을 씁니다 · 이 동작은 그대로 유지) */
     insjump: function (v) {
       var p = insFind(v);
       if (!p) return;
