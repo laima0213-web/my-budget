@@ -1595,3 +1595,69 @@ nav.bottom button.nav .ic{position:relative}
   body.printing-ins .sheetbody{max-height:none !important;overflow:visible !important;padding:0 !important}
   body.printing-ins .ins-pre{border:0;background:#fff;padding:0;font-size:14px}
 }
+
+/* ============================================================
+   🧾 보험 v61 — 긴급·점검 위 청구 도우미 (보험사 청구 ↔ 병원 서류 체크)
+   ============================================================ */
+/* 만기 배지: 주계약 + 특약 만기가 다를 때 길어지므로 줄바꿈 허용 (390/320 가로 넘침 0) */
+.ins-b.mat.long{display:inline-block;white-space:normal;line-height:1.35;border-radius:10px;padding:2px 8px;max-width:100%;word-break:keep-all;overflow-wrap:anywhere}
+.ins-dsheet-badges .ins-b.mat.long{max-width:100%}
+
+/* 세그먼트 토글 */
+.ins-seg{display:flex;gap:4px;padding:4px;margin:0 0 12px;background:#EFE9DB;border:1px solid var(--line);border-radius:999px}
+.ins-seg-b{flex:1;min-width:0;padding:10px 6px;border-radius:999px;font-size:13px;font-weight:800;color:var(--ink2);background:transparent;white-space:nowrap;letter-spacing:-.2px}
+.ins-seg-b.on{background:#244939;color:#fff;box-shadow:0 4px 10px -6px rgba(36,73,57,.6)}
+.ins-seg-b:active{transform:scale(.98)}
+
+/* 병원 서류 체크 */
+.ins-csit-chips{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:0 -2px 12px;padding:0 2px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.ins-csit-chips::-webkit-scrollbar{display:none}
+.ins-csit-chips .chip{font-size:12.5px;padding:7px 12px}
+.ins-cdocs{padding:14px 12px 12px}
+.ins-cdocs-h{display:flex;align-items:flex-start;gap:8px}
+.ins-cdocs-ttl{flex:1;min-width:0}
+.ins-cdocs-ttl h2{font-size:15.5px;font-weight:800;color:var(--ink);letter-spacing:-.3px;line-height:1.3;margin:0}
+.ins-cdocs-sub{font-size:11.5px;color:var(--ink3);font-weight:700;margin:3px 0 0;line-height:1.4}
+.ins-creset{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;padding:7px 10px;border-radius:10px;background:#F3EFE4;border:1px solid var(--line);font-size:11px;font-weight:800;color:var(--ink2);white-space:nowrap}
+.ins-creset:active{transform:scale(.97)}
+.ins-creset .ico{color:var(--ink3)}
+.ins-cprog{display:flex;align-items:center;gap:8px;margin:10px 0 10px}
+.ins-cprog .bar{flex:1;height:7px;border-radius:999px;background:#F1ECE0;overflow:hidden}
+.ins-cprog .bar i{display:block;height:100%;border-radius:999px;background:var(--sage);transition:width .2s ease}
+.ins-cprog .lb{font-size:11px;font-weight:800;color:var(--sage-ink);white-space:nowrap}
+.ins-cdoclist{display:flex;flex-direction:column;gap:7px}
+.ins-cdoc{display:flex;align-items:flex-start;gap:9px;width:100%;text-align:left;padding:10px 11px;border-radius:12px;background:#FAF7EF;border:1px solid var(--line);color:var(--ink2)}
+.ins-cdoc.on{background:#EEF4EF;border-color:#CFE0D3}
+.ins-cdoc:active{transform:scale(.995)}
+.ins-cdoc .box{width:20px;height:20px;border-radius:6px;border:1.5px solid #CFD9CF;background:#fff;display:grid;place-items:center;flex:0 0 auto;font-size:12px;font-weight:800;color:#fff;line-height:1;margin-top:1px}
+.ins-cdoc.on .box{background:#244939;border-color:#244939}
+.ins-cdoc .tx{flex:1;min-width:0;display:block}
+.ins-cdoc .tx b{display:block;font-size:13px;font-weight:800;color:var(--ink);line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
+.ins-cdoc .tip{display:block;font-size:11px;font-weight:600;color:var(--ink3);line-height:1.45;margin-top:2px;word-break:keep-all;overflow-wrap:anywhere}
+.ins-ctip{margin-top:10px;padding:10px 12px;border-radius:12px;background:#F7F1E2;border:1px solid var(--line);font-size:11.5px;font-weight:600;color:var(--ink2);line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+.ins-ctip b{color:#244939;font-weight:800;margin-right:3px}
+
+/* 보험사 청구 */
+.ins-cins-card{padding:14px 12px 6px}
+.ins-cins-card h2{margin-bottom:4px}
+.ins-cins-card h2 .sub{margin-left:4px;font-size:11px;font-weight:800;color:var(--sage-ink);background:var(--mint);border-radius:999px;padding:2px 8px;vertical-align:1px}
+.ins-cins-hint{margin:0 0 6px}
+.ins-cins{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-top:1px dashed var(--line)}
+.ins-cins-tx{flex:1 1 110px;min-width:0}
+.ins-cins-tx .nm{display:block;font-size:13.5px;font-weight:800;color:var(--ink);line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
+.ins-cins-tx .sub{display:block;font-size:10.5px;font-weight:700;color:var(--ink3);margin-top:2px;white-space:nowrap}
+.ins-cins-btns{display:flex;align-items:center;gap:5px;flex:0 0 auto;margin-left:auto}
+.ins-cbtn{display:inline-flex;align-items:center;justify-content:center;padding:8px 11px;border-radius:10px;font-size:11.5px;font-weight:800;white-space:nowrap;line-height:1.2;text-decoration:none}
+.ins-cbtn:active{transform:scale(.97)}
+.ins-cbtn.claim{background:#244939;color:#fff}
+.ins-cbtn.tel{background:var(--mint);color:var(--sage-ink)}
+.ins-cbtn.cp{background:#fff;border:1px solid var(--line);color:var(--ink2);padding:8px 9px}
+.ins-cins-unk{font-size:10.5px;font-weight:700;color:var(--ink3)}
+
+/* 공통 확인 사항 */
+.ins-cnote{padding:14px 12px 10px;margin-top:10px}
+.ins-cnote h2{margin-bottom:6px}
+.ins-cnote ul{margin:0;padding:0;list-style:none}
+.ins-cnote li{position:relative;padding:5px 0 5px 12px;font-size:12px;color:var(--ink2);font-weight:600;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+.ins-cnote li::before{content:'';position:absolute;left:1px;top:12px;width:5px;height:5px;border-radius:50%;background:var(--sage2)}
+.ins-cnote li b{color:var(--ink);font-weight:800}
