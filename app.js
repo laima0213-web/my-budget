@@ -4120,12 +4120,17 @@
     });
     return best;
   }
-  /* 자동차보험 만기 — 자동차/운전자 카테고리 계약의 autoExpiry(없으면 endAt), 또는 insurance.auto.expiry */
+  /* 자동차보험 만기 — 운전자보험은 '자동차보험'이 아니므로 그 계약 만기(endAt)를 자동차보험 만기로 쓰지 않습니다.
+     자동차보험 만기로 보는 것: ① 계약의 '자동차보험 만기일'(autoExpiry) 칸에 날짜를 넣은 계약
+     ② 상품명에 '자동차'가 들어간 순수 자동차보험(운전자보험 제외)의 계약 만기(endAt)
+     ③ 보험 홈 '만기일 입력'으로 저장한 insurance.auto.expiry */
   function insAutoInfo() {
     var list = [];
     ((S.insurance && S.insurance.policies) || []).forEach(function (p) {
-      if (p.ended || p.cat !== '자동차/운전자') return;
-      var dt = p.autoExpiry || p.endAt;
+      if (p.ended) return;
+      var nm = String(p.name || '');
+      var pureCar = p.cat === '자동차/운전자' && /자동차/.test(nm) && !/운전자/.test(nm);
+      var dt = p.autoExpiry || (pureCar ? p.endAt : '');
       if (!dt) return;
       list.push({ date: dt, d: insDays(dt), label: ((p.carrier ? p.carrier + ' ' : '') + (p.name || '자동차보험')).trim(), pid: p.id });
     });
@@ -4587,23 +4592,52 @@
       (o.chip ? '<span class="ins-ck-chip ' + (o.chipCls || 'ok') + '">' + esc(o.chip) + '</span>' : '') + '</div>' +
       (o.sub ? '<div class="ins-ck-sub">' + o.sub + '</div>' : '') + '</div>';
   }
+  /* 중복 보장 체크 — 같은 피보험자(owner)에게 2건 이상일 때만 겹침으로 봅니다.
+     가족이 한 명씩 하나의 실손·진단비를 가진 건 중복이 아니에요. (가족 건수로 보여 줍니다) */
+  function insDupPersonRow(label, list) {
+    var by = {}, order = [];
+    INS.MEMBERS.forEach(function (m) { by[m.id] = []; order.push(m.id); });
+    list.forEach(function (p) {
+      var id = insMemberId(p.owner);
+      if (!by[id]) { by[id] = []; order.push(id); }
+      by[id].push(p);
+    });
+    var who = order.filter(function (id) { return by[id].length > 0; });
+    if (!who.length) return insCkRow({ label: '중복 · ' + label, cls: 'mute', chip: '없음', chipCls: 'mute' });
+    var counts = who.map(function (id) { return esc(insMemberName(id)) + ' ' + by[id].length; }).join(' · ');
+    var dup = who.filter(function (id) { return by[id].length >= 2; });
+    if (!dup.length) {
+      return insCkRow({ label: '중복 · ' + label, cls: 'ok', chip: '중복 없음', chipCls: 'ok', sub: counts + ' — 중복 없음' });
+    }
+    var names = dup.map(function (id) { return insMemberName(id); });
+    var chip = names.length === 1 ? (names[0] + ' ' + by[dup[0]].length + '건 겹침') : (names.join('·') + ' 겹침');
+    var ownerLines = dup.map(function (id) {
+      return '<b>' + esc(insMemberName(id)) + ' ' + by[id].length + '건</b><br>' +
+        by[id].map(function (p) { return esc(((p.carrier ? p.carrier + ' ' : '') + p.name).trim()); }).join('<br>');
+    }).join('<br>');
+    return insCkRow({ label: '중복 · ' + label, cls: 'warn', chip: chip, chipCls: 'warn', sub: counts + ' — 사람별 기준<br>' + ownerLines });
+  }
   function insChecksHtml() {
     var I = S.insurance, active = (I.policies || []).filter(function (p) { return !p.ended; });
     var yr = insTodayYear();
     var out = [];
     function nmList(list) { return list.map(function (p) { return esc(insMemberName(p.owner) + ' · ' + (p.carrier ? p.carrier + ' ' : '') + p.name); }).join('<br>'); }
-    /* 1. 중복 보장 체크 */
+    /* 1. 중복 보장 체크 — 실손·암·뇌·심장 진단비는 같은 사람(피보험자) 기준 2건 이상일 때만 겹침.
+       일상생활배상책임은 가족 단위 보장이라 가족 합산 2건 이상이면 겹침 검토로 안내합니다. */
     var lossList = active.filter(function (p) { return p.cat === '실손' || p.lossCover; });
     var caList = active.filter(function (p) { return insDiagAmt(p, 'cancer') > 0; });
     var brList = active.filter(function (p) { return insDiagAmt(p, 'brain') > 0; });
     var heList = active.filter(function (p) { return insDiagAmt(p, 'heart') > 0; });
     var liabList = active.filter(function (p) { return !!p.homeLiability || /배상책임/.test(insNeedle(p)); });
-    var dupRows = [['실손', lossList], ['암 진단비', caList], ['뇌 진단비', brList], ['심장 진단비', heList], ['일상생활배상책임', liabList]].map(function (r) {
-      var label = r[0], list = r[1], n = list.length;
-      if (n >= 2) return insCkRow({ label: '중복 · ' + label, cls: 'warn', chip: n + '개 겹침 — 정리 검토', chipCls: 'warn', sub: nmList(list) });
-      if (n === 1) return insCkRow({ label: '중복 · ' + label, cls: 'ok', chip: '1개 (유지)', chipCls: 'ok', sub: nmList(list) });
-      return insCkRow({ label: '중복 · ' + label, cls: 'mute', chip: '없음', chipCls: 'mute' });
+    var dupRows = [['실손', lossList], ['암 진단비', caList], ['뇌 진단비', brList], ['심장 진단비', heList]].map(function (r) {
+      return insDupPersonRow(r[0], r[1]);
     });
+    (function () {
+      var label = '일상생활배상책임', list = liabList, n = list.length;
+      if (n >= 2) dupRows.push(insCkRow({ label: '중복 · ' + label, cls: 'warn', chip: n + '개 겹침 — 정리 검토', chipCls: 'warn', sub: nmList(list) }));
+      else if (n === 1) dupRows.push(insCkRow({ label: '중복 · ' + label, cls: 'ok', chip: '1개 (유지)', chipCls: 'ok', sub: nmList(list) }));
+      else dupRows.push(insCkRow({ label: '중복 · ' + label, cls: 'mute', chip: '없음', chipCls: 'mute' }));
+    })();
 
     /* 2. 부족한 보장 체크 — 자녀 있는 가정 기준 사망·후유장해 확인 */
     var adults = ['p1', 'p2'];
@@ -5296,6 +5330,15 @@
     else if (r.top < top) window.scrollTo(0, Math.max(0, y + r.top - top));
   }
 
+  /* 필터(가족·카테고리·그래프 가족·상황)만 바꿔 다시 그릴 때는 보던 스크롤 자리를 그대로 지킵니다.
+     (상단 서브탭 전환은 기존처럼 render()가 맨 위로 올립니다) */
+  function renderKeepScroll() {
+    var y = window.pageYOffset || window.scrollY || 0;
+    render();
+    window.scrollTo(0, y);
+    scrollNextFrame(y);
+  }
+
   /* ---------- 거래 입력 ---------- */
   function openTxSheet(tx, dateStr) {
     var editing = !!tx;
@@ -5953,11 +5996,11 @@
     },
     /* ---------- 🛡️ 보험 탭 ---------- */
     inssub: function (v) { if (v !== 'home' && v !== 'check' && v !== 'graph') return; ui.insSub = v; render(); },
-    inscat: function (v) { ui.insCat = (ui.insCat === v ? '' : v); render(); },
+    inscat: function (v) { ui.insCat = (ui.insCat === v ? '' : v); renderKeepScroll(); },
     inswho: function (v) {
       v = v || 'all';
       ui.insWho = (ui.insWho === v && v !== 'all') ? 'all' : v;
-      render();
+      renderKeepScroll();
     },
     insopen: function (v) {
       ui.insOpen[v] = !ui.insOpen[v];
@@ -6126,7 +6169,7 @@
       insSave('#insPol-' + v);
       toast('검토 메모를 저장했어요');
     },
-    inssitf: function (v) { ui.insSitF = INS.SIT_FILTERS.some(function (t) { return t.id === v; }) ? v : 'all'; render(); },
+    inssitf: function (v) { ui.insSitF = INS.SIT_FILTERS.some(function (t) { return t.id === v; }) ? v : 'all'; renderKeepScroll(); },
     inssitopen: function (v) {
       ui.insSitOpen = (ui.insSitOpen === v ? '' : v);
       renderKeep('#insSit-' + v);
@@ -6167,7 +6210,7 @@
     },
     insgraphwho: function (v) {
       ui.insGraphWho = (v === 'all' || INS.MEMBERS.some(function (m) { return m.id === v; })) ? v : 'all';
-      render();
+      renderKeepScroll();
     },
     insclaimadd: function (v) { openClaimSheet(v, null); },
     insclaimaddp: function (v) {
@@ -6224,7 +6267,7 @@
     },
     insradarwho: function (v) {
       ui.insRadarWho = (v === 'avg' || INS.MEMBERS.some(function (m) { return m.id === v; })) ? v : 'avg';
-      render();
+      renderKeepScroll();
     },
     insradaredit: function () {
       var who = ui.insRadarWho || 'avg';
