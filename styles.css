@@ -1301,6 +1301,7 @@ nav.bottom button.nav .ic{position:relative}
 .ins-b{display:inline-flex;align-items:center;font-size:10px;font-weight:800;border-radius:999px;padding:2px 7px;line-height:1.35;white-space:nowrap}
 .ins-b.owner{background:#EFF3EE;color:var(--sage-ink)}
 .ins-b.cat{background:var(--mint);color:var(--sage-ink)}
+.ins-b.mat{background:#E9F1EA;color:var(--sage-ink);border:1px solid #D6E3D9}
 .ins-b.save{background:var(--gold-soft);color:#7D5A15}
 .ins-b.fixed{background:var(--blue-soft);color:#3C5A74}
 .ins-b.note{background:var(--gold-soft);color:#7D5A15}
