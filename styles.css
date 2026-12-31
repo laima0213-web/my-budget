@@ -1289,8 +1289,6 @@ nav.bottom button.nav .ic{position:relative}
 .ins-chip:active{transform:scale(.96)}
 .ins-chips.ins-who{margin-bottom:12px}
 .ins-chips .chip.warn:not(.on){color:#96483A;border-color:#E9C7BE}
-/* v57 나이대별 보장 금액 변화 카드의 사람 칩 — .ins .mini(#fff)에 덮인 .chip.on 선택 색을 되살림 (이 카드에만 적용) */
-.ins-chips.ins-stepwho .chip.on{background:var(--sage);border-color:var(--sage);color:#fff}
 
 /* ----- 계약 카드 ----- */
 .ins-pol{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);margin-bottom:9px;overflow:hidden}
@@ -1427,6 +1425,8 @@ nav.bottom button.nav .ic{position:relative}
 .ins-warn-t{color:#B0492F;font-weight:800}
 .ins-dd.plain{background:#F4F1E8;color:#6E6A58}
 .ins .mini{padding:5px 9px;border-radius:8px;background:#fff;border:1px solid var(--line);font-size:10.5px;font-weight:800;color:var(--ink2);white-space:nowrap}
+/* v58 보험 탭 선택 칩(.chip.mini.on) — .ins .mini(#fff)보다 특이도를 높여 선택 색(세이지 초록·흰 글씨)이 덮이지 않게 */
+.ins .chip.mini.on,.ins .chip.on{background:var(--sage);border-color:var(--sage);color:#fff}
 .ins .mini.dark{background:var(--sage-ink);border-color:var(--sage-ink);color:#fff}
 .ins .mini.cp{background:var(--mint);border-color:transparent;color:var(--sage-ink);padding:4px 7px;font-size:10px}
 .ins-body .ins-kv{grid-template-columns:82px minmax(0,1fr)}
