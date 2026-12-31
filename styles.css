@@ -1538,8 +1538,16 @@ nav.bottom button.nav .ic{position:relative}
 .ins-bar-fill.k1{background:#5C7C9A}
 .ins-bar-fill.k2{background:#4E7A5C}
 .ins-bar-val{width:72px;text-align:right;font-size:11px;font-weight:800;color:var(--ink);white-space:nowrap;flex:0 0 auto}
-.ins-tls{display:flex;flex-direction:column;gap:11px}
+.ins-tls{display:flex;flex-direction:column;gap:8px}
+/* v59: 타임라인 행 누르면 해당 계약으로 이동 — 은은한 카드형 터치 영역 */
+.ins-tl-row{display:flex;align-items:center;gap:6px;width:100%;margin:0;padding:8px 8px 8px 9px;border:1px solid var(--line);border-radius:12px;background:#FAFBF8;text-align:left;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .12s ease,transform .12s ease}
+.ins-tl-row:active{background:#EFF4EF;transform:scale(.995)}
+.ins-tl-row:focus-visible{outline:2px solid var(--sage);outline-offset:2px}
+.ins-tl-body{display:block;flex:1;min-width:0}
+.ins-tl-chev{flex:0 0 auto;font-size:18px;line-height:1;font-weight:700;color:#A9B5AA;padding-bottom:2px}
 .ins-tl-top{display:flex;align-items:baseline;gap:6px;margin-bottom:4px}
+.ins-tl-top .nm .ow{font-size:9.5px;padding:1px 6px;margin-right:4px;vertical-align:1.5px;flex:0 0 auto}
+.ins-tl-track{display:block}
 .ins-tl-top .nm{flex:1;min-width:0;font-size:11.5px;font-weight:800;color:var(--ink);line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
 .ins-tl-top .st{font-size:10.5px;font-weight:800;color:var(--sage-ink);white-space:nowrap}
 .ins-tl-track{position:relative;height:12px;border-radius:999px;background:#F1ECE0;overflow:hidden}

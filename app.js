@@ -5041,12 +5041,16 @@
     rows.forEach(function (r) {
       var left = (r.s - minS) / span * 100, width = Math.max(r.pr.total / span * 100, 5);
       var done = r.pr.cur >= r.pr.total;
-      out.push('<div class="ins-tl-row">' +
-        '<div class="ins-tl-top"><span class="nm">' + esc(r.p.carrier) + ' ' + esc(r.p.name) + '</span>' +
-        '<span class="st num">' + (done ? '납입 완료' : '남은 ' + Core.money(r.pr.total - r.pr.cur) + '회') + '</span></div>' +
-        '<div class="ins-tl-track"><span class="ins-tl-bar" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%"><i style="width:' + r.pr.pct + '%"></i></span></div>' +
-        '<div class="ins-tl-sub"><span>' + r.pr.total + '회 중 ' + r.pr.cur + '회 납입</span><span>완납 ' + insIdxYm(r.e) + '</span></div>' +
-        '</div>');
+      /* v59: 행을 누르면 보험 홈 그 계약 카드로 이동 · 제목 앞에 가족 이름표(개인 DB 이름) */
+      var ownNm = insMember(r.p.owner).name;
+      out.push('<button type="button" class="ins-tl-row" data-act="insjump" data-v="' + esc(r.p.id) + '" aria-label="' + esc(ownNm + ' ' + (r.p.carrier || '') + ' ' + (r.p.name || '') + ' 계약 보기') + '">' +
+        '<span class="ins-tl-body">' +
+        '<span class="ins-tl-top"><span class="nm"><span class="ins-b owner ow">' + esc(ownNm) + '</span>' + esc(r.p.carrier) + ' ' + esc(r.p.name) + '</span>' +
+        '<span class="st num">' + (done ? '납입 완료' : '남은 ' + Core.money(r.pr.total - r.pr.cur) + '회') + '</span></span>' +
+        '<span class="ins-tl-track"><span class="ins-tl-bar" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%"><i style="width:' + r.pr.pct + '%"></i></span></span>' +
+        '<span class="ins-tl-sub"><span>' + r.pr.total + '회 중 ' + r.pr.cur + '회 납입</span><span>완납 ' + insIdxYm(r.e) + '</span></span>' +
+        '</span>' +
+        '<span class="ins-tl-chev" aria-hidden="true">›</span></button>');
     });
     out.push('</div>');
     out.push('<div class="ins-tl-axis"><span>' + insIdxYm(minS) + '</span><span>' + insIdxYm(maxE) + '</span></div>');
@@ -6079,6 +6083,19 @@
       ui.insSub = 'home';
       ui.insOpen[pid] = true;
       insSave('#insRider-' + pid + '-' + rid);
+    },
+    /* v59: 그래프 '납입 완료 시점 타임라인' 행 → 보험 홈 그 계약 카드 펼쳐 이동 (데이터 변경 없음 · 저장 안 함) */
+    insjump: function (v) {
+      var p = insFind(v);
+      if (!p) return;
+      ui.insSub = 'home';
+      ui.insWho = 'all';
+      ui.insCat = '';
+      ui.insOpen[p.id] = true;
+      render();
+      /* 카드 제목이 화면 맨 위(헤더 바로 아래)에 오게 이동 — 긴 카드도 어느 계약을 폈는지 바로 보임 */
+      var el = $('#insPol-' + p.id);
+      if (el) window.scrollTo(0, Math.max(0, (window.pageYOffset || window.scrollY || 0) + el.getBoundingClientRect().top - 62));
     },
     insadd: function (v) {
       var pre = {};
