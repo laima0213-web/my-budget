@@ -236,7 +236,8 @@
     perfSel: 'all',    // 실적 탭에서 고른 카드 ('all' = 한눈에)
     /* 🛡️ 보험 탭 — 서브 탭·필터·펼침 상태 (화면 상태만, 데이터 아님) */
     insSub: 'home', insCat: '', insWho: 'all', insOpen: {},
-    insSitF: 'all', insSitOpen: '', insRadarWho: 'avg', insGraphWho: 'all'
+    insSitF: 'all', insSitOpen: '', insRadarWho: 'avg', insGraphWho: 'all',
+    insStepWho: ''   /* v57 나이대별 보장 금액 변화 — 사람별 필터 ('' = p2, 없으면 계약 있는 첫 구성원) */
   };
   var memPrefs = {};
 
@@ -4888,34 +4889,57 @@
     for (var i = 0; i < steps.length; i++) if (n <= steps[i]) return steps[i] * p;
     return 10 * p;
   }
+  /* v57: 나이대별 보장 금액 변화 — 사람별 선택형.
+     · 카드 안 가족 칩(p1~p4 표시 이름)으로 고른 사람의 활성 계약·특약만 합산합니다 (가족 4명 합산 금지).
+     · 나이 축은 그 사람의 출생연도(insurance/births[owner]) 기준 — 현재 나이 ~ 마지막 보장 해(최대 100세).
+     · x축 눈금은 10·20·25·50세 중 라벨끼리 겹치지 않는 간격(최소 36px)을 골라 그립니다. */
+  function insStepWhoDefault() {
+    var pols = ((S && S.insurance && S.insurance.policies) || []).filter(function (p) { return !p.ended; });
+    if (pols.some(function (p) { return p.owner === 'p2'; }) || insBirthYear('p2')) return 'p2';
+    for (var i = 0; i < INS.MEMBERS.length; i++) {
+      var id = INS.MEMBERS[i].id;
+      if (pols.some(function (p) { return p.owner === id; })) return id;
+    }
+    return 'p2';
+  }
+  function insStepWho() {
+    var id = ui.insStepWho;
+    if (id && INS.MEMBERS.some(function (m) { return m.id === id; })) return id;
+    return insStepWhoDefault();
+  }
   function insStepHtml() {
-    var active = (S.insurance.policies || []).filter(function (p) { return !p.ended; });
+    var sel = insStepWho();
+    var selName = insMemberName(sel);
+    var active = (S.insurance.policies || []).filter(function (p) { return !p.ended && p.owner === sel; });
     var nowY = insTodayYear();
-    var by = insBirthYear('p2');
-    var maxY = nowY;
-    active.forEach(function (p) {
-      if (p.endAt) { var y = parseInt(p.endAt.slice(0, 4), 10); if (y > maxY) maxY = y; }
-      insRiders(p).forEach(function (r) { if (r.endAt) { var ry = parseInt(r.endAt.slice(0, 4), 10); if (ry > maxY) maxY = ry; } });
-    });
-    if (by && by + 100 > maxY) maxY = by + 100;
-    if (maxY - nowY > 90) maxY = nowY + 90;
-    var from = nowY, to = maxY;
+    var by = insBirthYear(sel);
+    /* 최대 100세(출생연도를 모르면 올해+90년)까지 계산 → 마지막으로 보장이 남은 해의 다음 해(0이 되는 해)에서 자릅니다 */
+    var capY = by ? by + 100 : nowY + 90;
     var vals = [], maxV = 0, i, y;
-    for (y = from; y <= to; y++) {
+    for (y = nowY; y <= capY; y++) {
       var v = 0;
       active.forEach(function (p) { v += insPolicyAmtAt(p, y); });
       vals.push(v);
       if (v > maxV) maxV = v;
     }
-    var out = ['<div class="card ins-gcard"><h2>' + ic('chart', 15) + ' 나이대별 보장 금액 변화 <span class="sub">' + (by ? esc(insMemberName('p2')) + ' 나이 기준' : '올해 기준') + '</span></h2>'];
+    var lastPos = -1;
+    for (i = 0; i < vals.length; i++) if (vals[i] > 0) lastPos = i;
+    if (lastPos >= 0 && lastPos + 1 < vals.length) vals = vals.slice(0, lastPos + 2);
+    var from = nowY, to = from + vals.length - 1;
+    var out = ['<div class="card ins-gcard" id="insStepCard"><h2>' + ic('chart', 15) + ' 나이대별 보장 금액 변화 <span class="sub">' + (by ? esc(selName) + ' 나이 기준' : '올해 기준') + '</span></h2>'];
+    out.push('<div class="ins-chips ins-stepwho">' + INS.MEMBERS.map(function (m) {
+      var on = sel === m.id;
+      return '<button type="button" class="chip mini' + (on ? ' on' : '') + '" data-act="insstepwho" data-v="' + m.id + '" aria-pressed="' + on + '">' + esc(insMember(m.id).name) + '</button>';
+    }).join('') + '</div>');
     if (!maxV) {
-      out.push('<p class="hint">보장 금액이 입력된 계약이 없어요. 계약 편집에서 사망·진단비·수술비 금액을 넣어 주면 여기에 보여요.</p></div>');
+      out.push('<p class="hint">' + esc(selName) + '에게 보장 금액이 입력된 계약이 없어요. 계약 편집에서 사망·진단비·수술비 금액을 넣어 주면 여기에 보여요.</p></div>');
       return out.join('');
     }
     var W = 330, H = 176, L = 44, R = 10, T = 14, B = 28;
     var pw = W - L - R, ph = H - T - B;
     var nM = insNiceMax(maxV);
-    function X(idx) { return L + (vals.length > 1 ? idx / (vals.length - 1) : 0) * pw; }
+    var span = vals.length - 1;
+    function X(idx) { return L + (span > 0 ? idx / span : 0) * pw; }
     function Y(val) { return T + ph * (1 - val / nM); }
     out.push('<svg class="ins-step" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="나이대별 보장 금액 변화">');
     [0, 0.5, 1].forEach(function (t) {
@@ -4928,25 +4952,31 @@
     var area = d + ' L' + X(vals.length - 1).toFixed(1) + ',' + Y(0).toFixed(1) + ' L' + X(0).toFixed(1) + ',' + Y(0).toFixed(1) + ' Z';
     out.push('<path d="' + area + '" fill="rgba(78,122,92,.13)" stroke="none"/>');
     out.push('<path d="' + d + '" fill="none" stroke="#2F5741" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>');
-    /* x축 나이 눈금 (10세마다 + 마지막) */
+    /* x축 눈금 — 선택한 사람의 나이 기준. 간격이 좁으면 20·25·50세로 넓혀 라벨이 겹치지 않게 (최소 36px) */
     var ticks = [];
-    for (i = 0; i < vals.length; i++) {
-      var yr = from + i;
-      if (by) { var age = yr - by; if (age % 10 === 0 && age >= 0) ticks.push({ i: i, t: age + '세' }); }
-      else if (yr % 10 === 0) ticks.push({ i: i, t: String(yr) });
+    var MIN_TICK_PX = 36;
+    var pxYr = span > 0 ? pw / span : 0;
+    var stepChoices = [10, 20, 25, 50], step = stepChoices[0], si;
+    for (si = 0; si < stepChoices.length; si++) { step = stepChoices[si]; if (pxYr * step >= MIN_TICK_PX) break; }
+    var fromAge = by ? from - by : from, toAge = by ? to - by : to;
+    var firstTick = Math.ceil(fromAge / step) * step;
+    for (var tv = firstTick; tv <= toAge + 0.001; tv += step) {
+      ticks.push({ i: Math.round(tv - fromAge), t: by ? (Math.round(tv) + '세') : String(Math.round(tv)) });
     }
-    if (!ticks.length || ticks[ticks.length - 1].i !== vals.length - 1) {
-      ticks.push({ i: vals.length - 1, t: by ? (to - by) + '세' : String(to) });
+    if (!ticks.length || ticks[ticks.length - 1].i !== span) {
+      if (ticks.length && (span - ticks[ticks.length - 1].i) * pxYr < MIN_TICK_PX) ticks.pop();
+      ticks.push({ i: span, t: by ? (toAge + '세') : String(to) });
     }
-    ticks.forEach(function (tk, idx) {
+    ticks.forEach(function (tk) {
       var tx = X(tk.i);
-      var anchor = idx === 0 ? 'start' : (idx === ticks.length - 1 ? 'end' : 'middle');
-      if (idx === 0) tx = Math.max(tx, L - 6);
+      var anchor = 'middle';
+      if (tx < L + 14) anchor = 'start';
+      else if (tx > W - R - 14) anchor = 'end';
       out.push('<text x="' + tx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '" class="ins-step-ax">' + esc(tk.t) + '</text>');
     });
     out.push('<text x="' + (L + 2) + '" y="' + (T + 9) + '" class="ins-step-now">지금 ' + esc(insWonShort(vals[0])) + '</text>');
     out.push('</svg>');
-    /* 보장이 줄어드는 해 */
+    /* 보장이 줄어드는 해 — 선택한 사람의 계약·특약 만기 기준 */
     var drops = [];
     for (i = 1; i < vals.length; i++) if (vals[i] < vals[i - 1]) drops.push({ y: from + i, from: vals[i - 1], to: vals[i] });
     if (drops.length) {
@@ -4955,8 +4985,10 @@
           '<span class="ch">' + esc(insWonShort(dr.from)) + ' → ' + esc(insWonShort(dr.to)) + '</span>' +
           '<b class="minus num">−' + esc(insWonShort(dr.from - dr.to)) + '</b></div>';
       }).join('') + (drops.length > 4 ? '<div class="tiny muted">외 ' + (drops.length - 4) + '구간</div>' : '') + '</div>');
+    } else {
+      out.push('<div class="ins-drops"><div class="ins-drops-t">보장이 줄어드는 구간</div><div class="tiny muted">계약·특약 만기로 줄어드는 구간이 없어요.</div></div>');
     }
-    out.push('<p class="hint" style="margin:6px 0 0">정액 보장(사망·진단·수술·입원일당)의 갈래별 최대 금액 합계예요. 실손·배상책임은 뺐어요. 계약이나 특약이 끝나는 해에 뚝 떨어져요.</p>');
+    out.push('<p class="hint" style="margin:6px 0 0">' + esc(selName) + ' 계약의 정액 보장(사망·진단·수술·입원일당) 갈래별 최대 금액 합계예요. 실손·배상책임은 뺐어요. 계약이나 특약이 끝나는 해에 뚝 떨어져요.</p>');
     out.push('</div>');
     return out.join('');
   }
@@ -6243,6 +6275,11 @@
     },
     insgraphwho: function (v) {
       ui.insGraphWho = (v === 'all' || INS.MEMBERS.some(function (m) { return m.id === v; })) ? v : 'all';
+      renderKeepScroll();
+    },
+    /* v57: 나이대별 보장 금액 변화 카드의 사람 칩 — 고른 사람 기준으로 다시 그리고 보던 스크롤 위치 유지 */
+    insstepwho: function (v) {
+      ui.insStepWho = INS.MEMBERS.some(function (m) { return m.id === v; }) ? v : '';
       renderKeepScroll();
     },
     insclaimadd: function (v) { openClaimSheet(v, null); },

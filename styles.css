@@ -1289,6 +1289,8 @@ nav.bottom button.nav .ic{position:relative}
 .ins-chip:active{transform:scale(.96)}
 .ins-chips.ins-who{margin-bottom:12px}
 .ins-chips .chip.warn:not(.on){color:#96483A;border-color:#E9C7BE}
+/* v57 나이대별 보장 금액 변화 카드의 사람 칩 — .ins .mini(#fff)에 덮인 .chip.on 선택 색을 되살림 (이 카드에만 적용) */
+.ins-chips.ins-stepwho .chip.on{background:var(--sage);border-color:var(--sage);color:#fff}
 
 /* ----- 계약 카드 ----- */
 .ins-pol{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);margin-bottom:9px;overflow:hidden}
