@@ -3978,6 +3978,38 @@
     if (d <= 90) return '<span class="ins-dd cool">D-' + d + '</span>';
     return '';
   }
+  /* ---------- v56: 만기 배지 — 몇 세 만기 / 몇 년 만기 ----------
+     · 나이는 그래프 탭과 같은 해(year) 차이 기준: 만기연도 − 출생연도 (2088 & 1988 → 100세)
+     · 가입일~만기일이 13개월 이내면 '1년 만기' (갱신형이면 '1년 갱신')
+     · 자동차/운전자 계약이 15~25년이고 80세 미만이면 '20년 만기'처럼 년 수로
+     · 그 밖에 50세 이상이면 '90세 만기'처럼 나이로. endAt·생년월일이 없으면 배지를 만들지 않습니다. */
+  function insSpanMonths(a, b) {
+    a = insDateStr(a); b = insDateStr(b);
+    if (!a || !b) return null;
+    var x = a.split('-'), y = b.split('-');
+    var d = (parseInt(y[0], 10) - parseInt(x[0], 10)) * 12 + (parseInt(y[1], 10) - parseInt(x[1], 10));
+    if (parseInt(y[2], 10) < parseInt(x[2], 10)) d -= 1;
+    return d;
+  }
+  function insMaturityLabel(p) {
+    if (!p || !p.endAt) return '';
+    var by = insBirthYear(p.owner);
+    if (!by) return '';
+    var ey = parseInt(String(p.endAt).slice(0, 4), 10);
+    if (!ey) return '';
+    var endAge = ey - by;
+    var mo = insSpanMonths(p.startAt, p.endAt);
+    if (mo != null && mo > 0 && mo <= 13) return p.renewType === '갱신형' ? '1년 갱신' : '1년 만기';
+    if (p.cat === '자동차/운전자' && endAge < 80 && mo != null && mo >= 180 && mo <= 301) {
+      return Math.round(mo / 12) + '년 만기';
+    }
+    if (endAge >= 50) return endAge + '세 만기';
+    return '';
+  }
+  function insMaturityBadge(p) {
+    var t = insMaturityLabel(p);
+    return t ? '<span class="ins-b mat">' + esc(t) + '</span>' : '';
+  }
   function insDayChip(d, prefix, dateStr) {
     if (d == null) return '';
     prefix = prefix || '';
@@ -4283,6 +4315,7 @@
     var nr = insNearestRider(p);
     var badges = '<span class="ins-b owner">' + esc(m.name) + '</span>' +
       '<span class="ins-b cat">' + esc(p.cat) + '</span>' +
+      insMaturityBadge(p) +
       (p.type === '저축' && p.cat !== '연금/저축' ? '<span class="ins-b save">저축</span>' : '') +
       insDdayBadge(p) +
       (nr && nr.d <= 365 ? '<span class="ins-dd ' + (nr.d <= 30 ? 'hot' : nr.d <= 90 ? 'cool' : 'plain') + '">특약 D-' + nr.d + '</span>' : '') +
