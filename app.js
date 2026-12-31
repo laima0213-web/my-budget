@@ -237,7 +237,8 @@
     /* 🛡️ 보험 탭 — 서브 탭·필터·펼침 상태 (화면 상태만, 데이터 아님) */
     insSub: 'home', insCat: '', insWho: 'all', insOpen: {},
     insSitF: 'all', insSitOpen: '', insRadarWho: 'avg', insGraphWho: 'all',
-    insStepWho: ''   /* v57 나이대별 보장 금액 변화 — 사람별 필터 ('' = p2, 없으면 계약 있는 첫 구성원) */
+    insStepWho: '',  /* v57 나이대별 보장 금액 변화 — 사람별 필터 ('' = p2, 없으면 계약 있는 첫 구성원) */
+    insClaimSeg: 'docs', insClaimSit: 'out'   /* v61 긴급·점검 안 청구 도우미 — 'docs' 병원 서류 체크 / 'insurers' 보험사 청구 · 고른 상황 */
   };
   var memPrefs = {};
 
@@ -3737,6 +3738,66 @@
       { id: 'major', title: '암·뇌·심장 진단', tags: ['p1', 'p2'], icon: 'heartpulse', owners: [], cats: [], kw: ['암', '표적', '항암', '뇌출혈', '뇌혈관', '심장', '심근경색'] },
       { id: 'traffic', title: '교통사고·운전자', tags: ['p1', 'p2', 'trip'], icon: 'car', owners: [], cats: ['자동차/운전자', '운전자'], kw: ['운전자', '교통사고', '자동차', '운전'] },
       { id: 'travel', title: '여행 중 사고·분실', tags: ['trip', 'kids', 'p1', 'p2'], icon: 'plane', owners: [], cats: [], kw: ['여행', '해외', '항공', '수하물', '분실'] }
+    ],
+    /* v61: 병원 서류 체크 — 상황별 필수 서류와 실전 한 줄 팁 (공개 코드에는 일반 안내만) */
+    CLAIM_SITS: [
+      { id: 'out', name: '통원·외래', title: '통원·외래 필수 서류', sub: '가장 흔한 실손 청구 기준이에요', docs: [
+        { name: '진료비 영수증', tip: '카드 영수증 X, 병원 흰색·노란색 영수증' },
+        { name: '진료비 세부내역서', tip: '급여·비급여 항목 확인용 (3만 원 이하 생략 가능)' },
+        { name: '처방전(질병코드 포함) 또는 진료확인서', tip: '질병코드(예: J00) 기재 필수' },
+        { name: '약국 영수증(약제비 계산서)', tip: '약봉투 인쇄 영수증도 가능' }
+      ] },
+      { id: 'admit', name: '입원', title: '입원 필수 서류', sub: '입원일당·실손 청구 기준이에요', docs: [
+        { name: '진료비 영수증', tip: '퇴원할 때 원무과에서 꼭 받아 두세요' },
+        { name: '진료비 세부내역서', tip: '입원 기간·병실료·식대 구분 확인' },
+        { name: '입퇴원확인서(질병코드 포함)', tip: '입원·퇴원 날짜와 질병코드가 꼭 있어야 해요' },
+        { name: '진단서(입원일당·특약 시)', tip: '입원일당 청구 때 필요해요 (병원 발급비 별도)' }
+      ] },
+      { id: 'surgery', name: '수술', title: '수술 필수 서류', sub: '수술 특약·질병수술비 청구 기준이에요', docs: [
+        { name: '진료비 영수증', tip: '수술한 병원에서 퇴원·외래 때 받은 영수증' },
+        { name: '진료비 세부내역서', tip: '수술료·마취료 항목이 들어 있어요' },
+        { name: '수술확인서 또는 진단서(수술명·코드·수술일자 필수)', tip: '수술명·질병코드·수술일자 3가지가 없으면 반려될 수 있어요' },
+        { name: '입퇴원확인서', tip: '입원해서 수술했다면 꼭 챙기세요 (당일 수술은 생략 가능)' }
+      ] },
+      { id: 'fracture', name: '골절·상해', title: '골절·상해 필수 서류', sub: '상해·골절 진단비 청구 기준이에요', docs: [
+        { name: '진단서 또는 소견서(S코드·부위 기재)', tip: 'S코드(예: S82)와 부위(오른쪽 발목 등) 기재 필수' },
+        { name: '진료비 영수증', tip: '깁스·물리치료 비용도 함께 챙기세요' },
+        { name: '진료비 세부내역서', tip: '치료 항목과 기간 확인용' },
+        { name: '초진차트(사고 경위 기재 시)', tip: '언제·어떻게 다쳤는지 적혀 있으면 유리해요' }
+      ] },
+      { id: 'dental', name: '치아', title: '치아 필수 서류', sub: '치과 치료는 보장되는 치료만 청구돼요', docs: [
+        { name: '치과진료확인서(치아번호·치료명·날짜)', tip: '치아번호·치료명·날짜가 꼭 있어야 해요' },
+        { name: '진료비 영수증', tip: '치과 병원에서 직접 받은 정식 영수증' },
+        { name: '진료비 세부내역서', tip: '크라운·신경치료 등 치료 항목 확인용' },
+        { name: '파노라마/엑스레이 사진(필요 시)', tip: '보험사가 요청하면 병원에서 받아 보내세요' }
+      ] },
+      { id: 'traffic', name: '교통사고', title: '교통사고 필수 서류', sub: '자동차보험·운전자보험 청구 기준이에요', docs: [
+        { name: '교통사고사실확인원(경찰)', tip: '경찰서에서 발급 (교통사고 사실 증명)' },
+        { name: '진단서', tip: '사고일·부상 부위·치료 기간이 기재돼야 해요' },
+        { name: '진료비 영수증/세부내역서', tip: '자동차보험으로 안 낸 본인 부담분 챙기기' },
+        { name: '자동차보험 지급결의서(비례/운전자보험 시)', tip: '상대 보험사 지급 결과가 있어야 비례·운전자보험 청구 가능' },
+        { name: '합의서(형사합의금 청구 시)', tip: '형사합의금을 청구할 때 합의서 사본이 필요해요' }
+      ] },
+      { id: 'liab', name: '일상배상', title: '일상생활배상책임 필수 서류', sub: '남의 물건을 망가뜨렸을 때 청구 기준이에요', docs: [
+        { name: '사고 현장·파손 사진', tip: '시간·장소·파손 부위가 보이게 찍어 두세요' },
+        { name: '수리비 견적서/영수증', tip: '업체 견적서나 수리 영수증 (실제 지급 근거)' },
+        { name: '피해자 확인서', tip: '피해자 이름·연락처·합의 내용을 적어요' },
+        { name: '주민등록등본(가족 확인용)', tip: '가족이 다쳤을 때 가족관계 증명용' },
+        { name: '사고 경위 메모', tip: '언제·어디서·어떻게 났는지 시간순으로 적어 두세요' }
+      ] }
+    ],
+    /* v61: 보험사별 공식 청구 안내 링크·대표번호 — 2026-12-31 각 보험사 공식 홈페이지에서 확인한 값만.
+       실제 청구 대상 목록은 로그인 뒤 개인 DB의 policies[].carrier 에서 동적으로 만듭니다. */
+    CLAIM_CO: [
+      { name: '현대해상', keys: ['현대해상', '현대해상화재보험'], tel: '1588-5656', url: 'https://www.hi.co.kr/serviceAction.do?view=bin%2FCL%2F01%2FHHCL01010P' },
+      { name: '흥국화재', keys: ['흥국화재', '흥국화재해상보험', '흥국'], tel: '1688-1688', url: 'https://www.heungkukfire.co.kr/FRW/compensation/accidentInfo.do' },
+      { name: 'DB손해보험', keys: ['DB손해보험', 'DB손보'], tel: '1588-0100', url: 'https://www.idbins.com/FWCLAV1076.do' },
+      { name: '한화손해보험', keys: ['한화손해보험', '한화손보'], tel: '1566-8000', url: 'https://www.hwgeneralins.com/fplaza/compensation/charge00.do' },
+      { name: '메리츠화재', keys: ['메리츠화재', '메리츠화재해상보험'], tel: '1566-7711', url: 'https://m.meritzfire.com/compensation/longterm-insurance/request.do' },
+      { name: 'NH농협손해보험', keys: ['NH농협손해보험', 'NH농협손보', '농협손해보험', '농협손보'], tel: '1644-9000', url: 'https://www.nhfire.co.kr/claims/submit-claim/insurance-amount-bill' },
+      { name: '예별손해보험', keys: ['예별손해보험', '예별손보', '예별'], tel: '1588-5959', url: 'https://www.yebyeol.co.kr/RW201010MM.scp?menuId=MN5105002' },
+      { name: 'MG새마을금고', keys: ['MG새마을금고', 'MG새마을금고보험', '새마을금고'], tel: '1599-9010', url: 'https://insure.kfcc.co.kr/' },
+      { name: '교보라이프플래닛', keys: ['교보라이프플래닛', '라이프플래닛'], tel: '1566-0999', url: 'https://www.lifeplanet.co.kr/contact/pet/HPCG01S0.dev' }
     ]
   };
   /* 예전에 쓰던 중립 키(dad·mom·kid1·kid2)가 저장돼 있으면 p1~p4 로 맞춰 줍니다 */
@@ -3992,24 +4053,56 @@
     if (parseInt(y[2], 10) < parseInt(x[2], 10)) d -= 1;
     return d;
   }
-  function insMaturityLabel(p) {
-    if (!p || !p.endAt) return '';
+  /* v61: 만기 배지 — 주계약 만기 + 주계약과 만기가 다른 특약을 모두 간결하게
+     · 이름에 '납입면제'가 든 특약은 20년납 기간 같은 정상 특약이라 제외
+     · 특약 만기가 주계약과 같은 해면 표시하지 않음
+     · 갱신형 특약은 'YYYY갱신(n)', 그 밖에는 'N세(n)' (출생연도 기준, 그래프 탭과 같은 나이)
+     · 특약은 많은 것부터, 같으면 만기 해가 늦은 것부터 → '주 100세 · 특약 30세(55) · 20세(1)' */
+  function insMaturityOne(p, endAt, renewType) {
+    if (!p || !endAt) return '';
     var by = insBirthYear(p.owner);
     if (!by) return '';
-    var ey = parseInt(String(p.endAt).slice(0, 4), 10);
+    var ey = parseInt(String(endAt).slice(0, 4), 10);
     if (!ey) return '';
     var endAge = ey - by;
-    var mo = insSpanMonths(p.startAt, p.endAt);
-    if (mo != null && mo > 0 && mo <= 13) return p.renewType === '갱신형' ? '1년 갱신' : '1년 만기';
+    var mo = insSpanMonths(p.startAt, endAt);
+    if (mo != null && mo > 0 && mo <= 13) return renewType === '갱신형' ? '1년 갱신' : '1년 만기';
     if (p.cat === '자동차/운전자' && endAge < 80 && mo != null && mo >= 180 && mo <= 301) {
       return Math.round(mo / 12) + '년 만기';
     }
     if (endAge >= 50) return endAge + '세 만기';
     return '';
   }
+  function insMaturityExtra(p) {
+    var by = insBirthYear(p.owner);
+    var ey = parseInt(String(p.endAt || '').slice(0, 4), 10);
+    if (!by || !ey) return [];
+    var groups = {}, order = [];
+    insRiders(p).forEach(function (r) {
+      if (!r || !r.endAt) return;
+      var nm = String(r.name || '');
+      if (nm.indexOf('납입면제') >= 0) return;   /* 보험료납입면제 특약은 20년납 기간이라 제외 */
+      var ry = parseInt(String(r.endAt).slice(0, 4), 10);
+      if (!ry || ry === ey) return;               /* 주계약과 같은 해 만기면 표시 안 함 */
+      var txt = r.renew ? (ry + '갱신') : ((ry - by) + '세');
+      if (!groups[txt]) { groups[txt] = { txt: txt, n: 0, ry: ry }; order.push(txt); }
+      groups[txt].n++;
+    });
+    order.sort(function (a, b) { return (groups[b].n - groups[a].n) || (groups[b].ry - groups[a].ry); });
+    return order.map(function (k) { return groups[k]; });
+  }
+  function insMaturityLabel(p) {
+    if (!p || !p.endAt) return '';
+    var main = insMaturityOne(p, p.endAt, p.renewType);
+    if (!main) return '';
+    var extra = insMaturityExtra(p);
+    if (!extra.length) return main;
+    return '주 ' + main.replace(/ 만기$/, '') + ' · 특약 ' + extra.map(function (g) { return g.txt + '(' + g.n + ')'; }).join(' · ');
+  }
   function insMaturityBadge(p) {
     var t = insMaturityLabel(p);
-    return t ? '<span class="ins-b mat">' + esc(t) + '</span>' : '';
+    var long = t.indexOf('특약 ') >= 0;
+    return t ? '<span class="ins-b mat' + (long ? ' long' : '') + '">' + esc(t) + '</span>' : '';
   }
   function insDayChip(d, prefix, dateStr) {
     if (d == null) return '';
@@ -4546,7 +4639,9 @@
       }).join('') + (soon.length > 3 ? '<div class="tiny muted" style="margin-top:4px">1년 내 ' + (soon.length - 3) + '건 더 있어요</div>' : '') + '</div>');
     }
     /* 3. 긴급용 요약 보기 */
-    out.push('<button type="button" class="ins-hl-btn" data-act="inssub" data-v="check">🚨 긴급용 요약 보기</button>');
+    /* v61: 긴급·점검 맨 위에 생긴 '보험사 청구 / 병원 서류 체크' 아래에 긴급용 요약이 있어도
+       이 버튼은 바로 긴급용 요약 1장으로 데려갑니다 (insemg) */
+    out.push('<button type="button" class="ins-hl-btn" data-act="insemg">🚨 긴급용 요약 보기</button>');
     out.push('</div>');
     return out.join('');
   }
@@ -4803,8 +4898,120 @@
       dupRows.join('') + shortRow + renewRow + claimRow + benRow + unpaidRow + loanRow + extraRow + '</div>');
     return out.join('');
   }
+  /* ---------- v61: 긴급·점검 맨 위 청구 도우미 — '병원 서류 체크' ↔ '보험사 청구' ----------
+     · 서류 체크 상태는 기기 localStorage(mybudget_claimdocs_v1)에만 저장합니다 (개인 DB·Firebase 쓰기 없음)
+     · 보험사 목록은 로그인 뒤 로드된 실제 S.insurance.policies 의 carrier 를 중복 제거해 동적으로 만들고,
+       공개 코드에는 보험사별 공식 청구 링크·대표번호 사전(INS.CLAIM_CO)만 둡니다. */
+  var CLAIM_DOC_LS = 'mybudget_claimdocs_v1';
+  function insClaimSitOf(id) {
+    for (var i = 0; i < INS.CLAIM_SITS.length; i++) if (INS.CLAIM_SITS[i].id === id) return INS.CLAIM_SITS[i];
+    return null;
+  }
+  function insClaimDocStore() {
+    try {
+      var o = JSON.parse(localStorage.getItem(CLAIM_DOC_LS) || '{}');
+      return (o && typeof o === 'object') ? o : {};
+    } catch (e) { return {}; }
+  }
+  function insClaimDocArr(sit) {
+    var st = insClaimDocStore()[sit.id];
+    var arr = [];
+    for (var i = 0; i < sit.docs.length; i++) arr.push(!!(st && st[i]));
+    return arr;
+  }
+  function insClaimDocSave(sitId, arr) {
+    try { var st = insClaimDocStore(); st[sitId] = arr; localStorage.setItem(CLAIM_DOC_LS, JSON.stringify(st)); } catch (e) {}
+  }
+  function insClaimCoOf(carrier) {
+    var c = String(carrier || '').replace(/\s+/g, '');
+    if (!c) return null;
+    var best = null, bestLen = 0;
+    for (var i = 0; i < INS.CLAIM_CO.length; i++) {
+      var co = INS.CLAIM_CO[i];
+      for (var j = 0; j < co.keys.length; j++) {
+        var k = co.keys[j].replace(/\s+/g, '');
+        if (c === k) return co;
+        if (c.indexOf(k) >= 0 && k.length > bestLen) { best = co; bestLen = k.length; }
+      }
+    }
+    return best;
+  }
+  function insClaimSegHtml() {
+    var cur = ui.insClaimSeg === 'insurers' ? 'insurers' : 'docs';
+    var segs = [['insurers', '보험사 청구'], ['docs', '병원 서류 체크']];
+    return '<div class="ins-seg" role="tablist" aria-label="청구 도우미">' + segs.map(function (s) {
+      var on = cur === s[0];
+      return '<button type="button" role="tab" class="ins-seg-b' + (on ? ' on' : '') + '" data-act="insclaimseg" data-v="' + s[0] + '" aria-selected="' + on + '">' + esc(s[1]) + '</button>';
+    }).join('') + '</div>';
+  }
+  function insClaimDocsHtml() {
+    var sit = insClaimSitOf(ui.insClaimSit) || INS.CLAIM_SITS[0];
+    var arr = insClaimDocArr(sit);
+    var done = 0; arr.forEach(function (x) { if (x) done++; });
+    var total = arr.length, pct = total ? Math.round(done / total * 100) : 0;
+    var out = [];
+    out.push('<div class="chips scroll ins-csit-chips" role="tablist" aria-label="상황 고르기">' + INS.CLAIM_SITS.map(function (s) {
+      var on = s.id === sit.id;
+      return '<button type="button" class="chip mini' + (on ? ' on' : '') + '" data-act="insclaimsit" data-v="' + esc(s.id) + '" aria-pressed="' + on + '">' + esc(s.name) + '</button>';
+    }).join('') + '</div>');
+    out.push('<div class="card ins-cdocs" id="insCDocs">' +
+      '<div class="ins-cdocs-h"><div class="ins-cdocs-ttl"><h2>' + esc(sit.title) + '</h2><p class="ins-cdocs-sub">' + esc(sit.sub) + '</p></div>' +
+      '<button type="button" class="ins-creset" data-act="insclaimreset">' + ic('repeat', 13) + ' 체크 초기화</button></div>' +
+      '<div class="ins-cprog"><span class="bar"><i style="width:' + pct + '%"></i></span><span class="lb num">' + done + ' / ' + total + ' 준비</span></div>' +
+      '<div class="ins-cdoclist">' + sit.docs.map(function (d, i) {
+        var on = !!arr[i];
+        return '<button type="button" class="ins-cdoc' + (on ? ' on' : '') + '" data-act="insclaimchk" data-v="' + esc(sit.id + '|' + i) + '" aria-pressed="' + on + '">' +
+          '<span class="box">' + (on ? '✓' : '') + '</span>' +
+          '<span class="tx"><b>' + esc(d.name) + '</b><span class="tip">' + esc(d.tip) + '</span></span></button>';
+      }).join('') + '</div></div>');
+    out.push('<div class="ins-ctip">💡 <b>청구 꿀팁</b> 청구 기한은 진료일부터 3년 · 카드 영수증은 불가(병원 정식 영수증만) · 10만 원 이하 소액은 간편 청구가 되는 보험사가 많아요.</div>');
+    return out.join('');
+  }
+  function insInsurersHtml() {
+    var all = ((S.insurance && S.insurance.policies) || []).filter(function (p) { return p && p.carrier; });
+    var pols = all.filter(function (p) { return !p.ended; });
+    if (!pols.length) pols = all;
+    var cnt = {}, order = [];
+    pols.forEach(function (p) {
+      var c = String(p.carrier || '').trim();
+      if (!c) return;
+      if (!cnt[c]) { cnt[c] = 0; order.push(c); }
+      cnt[c]++;
+    });
+    order.sort(function (a, b) { return (cnt[b] - cnt[a]) || a.localeCompare(b, 'ko'); });
+    var out = [];
+    out.push('<div class="card ins-cins-card" id="insCIns">' +
+      '<h2>' + ic('receipt', 15) + ' 우리집 가입 보험사 바로 청구 <span class="sub">' + order.length + '곳</span></h2>' +
+      '<p class="hint ins-cins-hint">가입한 보험사만 모았어요. <b>청구하기</b>는 보험사 공식 청구 화면으로 새 창이 열려요.</p>');
+    if (!order.length) {
+      out.push('<p class="hint">등록된 보험이 없어요. 보험 홈에서 계약을 먼저 넣어 주세요.</p>');
+    } else {
+      order.forEach(function (c) {
+        var co = insClaimCoOf(c), n = cnt[c];
+        out.push('<div class="ins-cins"><div class="ins-cins-tx"><b class="nm">' + esc(c) + '</b><span class="sub num">' + n + '건' + (co ? ' · ' + esc(co.tel) : '') + '</span></div>' +
+          (co ? '<div class="ins-cins-btns">' +
+            '<a class="ins-cbtn claim" href="' + esc(co.url) + '" target="_blank" rel="noopener noreferrer">청구하기</a>' +
+            '<a class="ins-cbtn tel" href="tel:' + esc(insTel(co.tel)) + '">전화</a>' +
+            '<button type="button" class="ins-cbtn cp" data-act="inscopy" data-copy="' + esc(co.tel) + '">복사</button></div>'
+            : '<div class="ins-cins-btns"><span class="ins-cins-unk">청구 링크·번호 미확인</span></div>') +
+          '</div>');
+      });
+    }
+    out.push('</div>');
+    out.push('<div class="card ins-cnote"><h2>' + ic('check', 15) + ' 공통 확인 사항</h2><ul>' +
+      '<li>모바일 청구는 보험사 앱·홈페이지에서 <b>본인인증</b>(공동인증서·휴대폰 인증 등) 뒤 진행돼요.</li>' +
+      '<li>실손은 병원 서류를 사진으로 찍어 올리면 돼요. (진료비 영수증·세부내역서·처방전)</li>' +
+      '<li>청구 기한은 진료일·사고일부터 <b>3년</b>이에요.</li>' +
+      '<li>10만 원 이하 소액은 서류 없이 <b>간편 청구</b>가 되는 보험사가 있어요. (실손24 등)</li>' +
+      '<li>모바일 청구가 어렵거나 금액이 크면 고객센터(전화)나 우편·방문으로 접수해요.</li>' +
+      '</ul></div>');
+    return out.join('');
+  }
   function insCheckHtml() {
     var out = [];
+    out.push(insClaimSegHtml());
+    if (ui.insClaimSeg === 'insurers') out.push(insInsurersHtml());
+    else out.push(insClaimDocsHtml());
     out.push(insEmgHtml());
     out.push(insChecksHtml());
     out.push('<div class="ins-where-h">' + ic('target', 15) + ' 이럴 땐 어디서? <span class="sub">상황별 보험 찾기</span></div>');
@@ -6134,6 +6341,46 @@
     },
     /* ---------- 🛡️ 보험 탭 ---------- */
     inssub: function (v) { if (v !== 'home' && v !== 'check' && v !== 'graph') return; ui.insSub = v; render(); },
+    /* v61: 긴급·점검 맨 위 청구 도우미 — 보험사 청구 ↔ 병원 서류 체크 · 상황 칩 · 서류 체크 · 초기화 */
+    insclaimseg: function (v) {
+      if (v !== 'docs' && v !== 'insurers') return;
+      ui.insClaimSeg = v;
+      renderKeepScroll();
+    },
+    insclaimsit: function (v) {
+      var sit = insClaimSitOf(v);
+      if (!sit) return;
+      var row = document.querySelector('.ins-csit-chips');
+      var sl = row ? row.scrollLeft : 0;
+      ui.insClaimSit = sit.id;
+      renderKeepScroll();
+      var row2 = document.querySelector('.ins-csit-chips');
+      if (row2) row2.scrollLeft = sl;
+    },
+    insclaimchk: function (v) {
+      var parts = String(v || '').split('|');
+      var sit = insClaimSitOf(parts[0]);
+      var idx = parseInt(parts[1], 10);
+      if (!sit || !(idx >= 0 && idx < sit.docs.length)) return;
+      var arr = insClaimDocArr(sit);
+      arr[idx] = !arr[idx];
+      insClaimDocSave(sit.id, arr);
+      renderKeepScroll();
+    },
+    insclaimreset: function () {
+      var sit = insClaimSitOf(ui.insClaimSit);
+      if (!sit) return;
+      insClaimDocSave(sit.id, []);
+      renderKeepScroll();
+      toast(sit.name + ' 체크를 초기화했어요');
+    },
+    /* 보험 홈 '긴급용 요약 보기' — 긴급·점검 맨 위 청구 도우미를 건너뛰고 바로 긴급용 요약 1장으로 */
+    insemg: function () {
+      ui.insSub = 'check';
+      render();
+      var el = $('#insEmg');
+      if (el) window.scrollTo(0, Math.max(0, (window.pageYOffset || window.scrollY || 0) + el.getBoundingClientRect().top - 62));
+    },
     inscat: function (v) { ui.insCat = (ui.insCat === v ? '' : v); renderKeepScroll(); },
     inswho: function (v) {
       v = v || 'all';
