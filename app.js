@@ -234,6 +234,7 @@
     skipPin: false,   // 방금 이메일+비밀번호로 직접 로그인했을 때는 PIN을 또 묻지 않아요
     pinPassed: false,  // 이번에 앱을 연 뒤 PIN을 통과했는지
     perfSel: 'all',    // 실적 탭에서 고른 카드 ('all' = 한눈에)
+    cpkCat: 'hospital',  // v63 실적 탭 맨 위 '결제 카드 추천'에서 고른 카테고리 칩 (화면 상태만)
     /* 🛡️ 보험 탭 — 서브 탭·필터·펼침 상태 (화면 상태만, 데이터 아님) */
     insSub: 'home', insCat: '', insWho: 'all', insOpen: {},
     insSitF: 'all', insSitOpen: '', insRadarWho: 'avg', insGraphWho: 'all',
@@ -3419,6 +3420,197 @@
       '</div>';
   }
 
+  /* ============================================================
+     💳 v63 '결제 카드 추천' — 실적 탭 맨 위 섹션
+     · 카드사 공개 상품명과 공개 약관 혜택만 둡니다 (실명·카드번호·실제 금액 없음).
+     · 카테고리 칩을 누르면 1~4등 추천과 혜택·주의가 바로 바뀝니다.
+     · '내 카드' 줄은 기존 실적 데이터(perfData: 가계부 카드별 이번 달 사용액·목표)만 읽어서
+       동적으로 계산합니다. DB에는 아무것도 쓰지 않고, 고른 칩은 화면 상태(ui.cpkCat)에만 둡니다.
+     ============================================================ */
+  var CPK_CARDS = {
+    lotte:   { name: '롯데 국민행복 체크',   fee: '연회비 0원' },
+    shinhan: { name: '코웨이 신한카드',      fee: '연회비 국내 2.7만 · Master 3만' },
+    kakao:   { name: '카뱅 프렌즈 체크',     fee: '연회비 0원' },
+    samsung: { name: '남편 삼성 카카오페이', fee: '연회비 1만 원' }
+  };
+  /* 카테고리별 1~4등 — 배열 순서가 곧 추천 순위입니다 */
+  var CPK_CATS = [
+    { id: 'hospital', label: '병원·약국', ranks: [
+      { card: 'lotte', main: '5% 캐시백 · 월 5만 원까지', sub: '최대 2,500원 돌려받음',
+        lines: ['병원·약국 업종 (산후조리원 포함)', '전월 실적 30만 원↑이면 통합한도가 열려요 — 전월 실적의 5%, 최소 15,000원'],
+        warn: '할인받은 결제 건은 전부 다음 달 실적에서 빠져요' },
+      { card: 'samsung', main: '무한대 1% · 카카오페이 결제 2%', sub: '실적·한도 조건 없음',
+        warn: '무이자할부·4대보험·세금·공과금 등은 적립 제외' },
+      { card: 'shinhan', main: '실적 30만 채우기용', tag: '실적용', sub: '병원·약국 결제도 실적에 들어가요',
+        warn: '관리비·공과금·4대보험·무이자할부·후불교통·렌탈료 할인건은 실적 제외' },
+      { card: 'kakao', main: '평일 0.2% · 주말·공휴일 0.4%', sub: '실적·한도 없이 기본 캐시백' }
+    ] },
+    { id: 'edu', label: '학원·학습지', ranks: [
+      { card: 'lotte', main: '10% 캐시백 · 월 1회', sub: '월 매출 10만 원 내 · 최대 10,000원',
+        lines: ['학원·학습지(교육기자재) 업종', '(주)한솔교육_자동승인 포함'],
+        warn: '통합한도 안에서 지급 · 할인받은 결제 건은 다음 달 실적에서 빠져요' },
+      { card: 'samsung', main: '무한대 1% · 카카오페이 결제 2%', sub: '실적·한도 조건 없음',
+        warn: '교육비·학교 납입금 등은 적립 제외인지 확인해 주세요' },
+      { card: 'kakao', main: '학원 20만↑ 현장 결제 10,000원', tag: '~2027-01-31', sub: '시즌 프로모션 (전월 30만↑)',
+        warn: '학습지·자동승인은 제외 · 2027-01-31까지' },
+      { card: 'shinhan', main: '일반 결제 혜택 없음', tag: '실적용', sub: '실적 30만 채우기용' }
+    ] },
+    { id: 'shop', label: '쇼핑·배달', ranks: [
+      { card: 'kakao', main: '쿠팡 3,000원 · 배민 1,000원 · 다이소 1,000원', sub: '에이블리 2,000원 · 전월 30만↑', tag: '~2027-01-31',
+        lines: ['쿠팡 5만 원↑ 3,000원 · 배민 2만 원↑ 1,000원', '다이소 2만 원↑ 1,000원 · 에이블리 5만 원↑ 2,000원', '혜택받은 결제도 실적에 포함!'],
+        warn: '시즌 프로모션이라 2027-01-31까지 (연장 여부 확인 필요)' },
+      { card: 'lotte', main: '5% 캐시백 · 월 2회, 건당 최대 5,000원',
+        sub: '롯데마트/몰 · 롯데홈쇼핑 · G마켓 · 인터파크 · 옥션 · 베페몰 · 보리보리 · 아이맘 · 파스퇴르몰',
+        warn: '통합한도 안에서 지급 · 할인받은 결제 건은 다음 달 실적에서 빠져요' },
+      { card: 'samsung', main: '카카오페이 결제 2% · 일반 1%', sub: '한도 없이 무한대 (선물하기 3%)' },
+      { card: 'shinhan', main: '실적 30만 채우기용', tag: '실적용', sub: '일반 결제는 혜택 없음' }
+    ] },
+    { id: 'mart', label: '마트·식당', ranks: [
+      { card: 'shinhan', main: '실적 30만 채우면 정수기 13,000원 할인', sub: '30만↑ 13,000원 · 70만↑ 17,000원 · 150만↑ 30,000원',
+        lines: ['전월 실적 30만 원↑이면 다음 달 결제일에 렌탈료 할인', '마트·식당·일반 생활비로 30만 원을 채우는 게 1순위!'],
+        warn: '관리비·공과금·4대보험·무이자할부·후불교통·렌탈료 할인건은 실적 제외' },
+      { card: 'samsung', main: '무한대 1% · 카카오페이 결제 2%', sub: '실적·한도 조건 없음' },
+      { card: 'lotte', main: '롯데마트 5% · 월 2회, 건당 최대 5,000원', sub: '일반 식당은 실적 30만 채우기용' },
+      { card: 'kakao', main: '평일 0.2% · 주말·공휴일 0.4%', sub: '실적·한도 없이 기본 캐시백' }
+    ] },
+    { id: 'bill', label: '보험·관리비', ranks: [
+      { card: 'lotte', main: '민간 보험료·아파트 관리비로 실적 30만 채우기', sub: '실적을 채우면 통합한도(전월 실적의 5%)가 열려요',
+        lines: ['민간 보험료·아파트 관리비·일반 결제로 실적 30만 원을 채워요', '고용·산재보험·지방세는 빼고 계산해요'],
+        warn: '고용보험·산재보험·지방세는 실적에서 빠져요' },
+      { card: 'shinhan', main: '관리비·4대보험은 실적 제외', tag: '제외', sub: '일반 결제로 30만을 채우고 관리비·4대보험은 다른 곳으로',
+        warn: '아파트 관리비·공과금·4대보험은 실적에 안 들어가요' },
+      { card: 'samsung', main: '관리비·4대보험은 적립 제외', tag: '제외', sub: '일반 결제·카카오페이 결제에만 쌓여요' },
+      { card: 'kakao', main: '관리비·4대보험은 실적·혜택 제외', tag: '제외', sub: '이 결제로는 혜택이 없어요' }
+    ] },
+    { id: 'cafe', label: '카페·편의점', ranks: [
+      { card: 'samsung', main: '카카오페이 결제 무한대 2%', sub: '일반 결제는 1% · 실적·한도 조건 없음',
+        lines: ['카페·편의점에서 카카오페이로 결제하면 2% 적립', '카드로 바로 긁으면 1% 적립'],
+        warn: '무이자할부·상품권/선불충전·대중교통/택시 등은 적립 제외' },
+      { card: 'kakao', main: '메가·컴포즈·빽다방 2천↑ 100원 · GS25 5천↑ 100원', tag: '~2027-01-31', sub: '건당 100원 · 합산 월 10회 (최대 1,000원)',
+        warn: '시즌 프로모션 · 연장 여부 확인 필요' },
+      { card: 'shinhan', main: '실적 30만 채우기용', tag: '실적용', sub: '일반 결제 혜택 없음' },
+      { card: 'lotte', main: '일반 결제 0%', tag: '실적용', sub: '실적 30만 채우기용' }
+    ] },
+    { id: 'telecom', label: '통신·구독·선물', ranks: [
+      { card: 'samsung', main: '선물하기 3% 무한대 · 통신 3,000P · 스트리밍 10%', sub: '카카오톡 선물하기(카카오페이 결제) 3%',
+        lines: ['카카오페이 간편결제 2% · 국내·해외 일반 1% (모바일교환권 선물하기 포함)', '전월 30만↑이면 통신 3사 정기결제 5만↑ 월 1회 3,000P', '넷플릭스·웨이브·티빙·왓챠 정기결제 10% (월 2,000P)'],
+        warn: '무이자할부·4대보험·세금·공과금·상품권/선불충전·대중교통/택시 적립 제외 (삼성페이 연동 제외)' },
+      { card: 'kakao', main: '통신 3사 자동결제 5만↑ 3,000원', tag: '~2027-01-31', sub: 'SKT·KT·LGU+ · 전월 30만↑',
+        warn: '시즌 프로모션 · 연장 여부 확인 필요' },
+      { card: 'lotte', main: '혜택 없음', tag: '실적용', sub: '실적 30만 채우기용' },
+      { card: 'shinhan', main: '혜택 없음', sub: '실적 30만 채우기용' }
+    ] }
+  ];
+
+  function cpkCat(id) {
+    for (var i = 0; i < CPK_CATS.length; i++) if (CPK_CATS[i].id === id) return CPK_CATS[i];
+    return CPK_CATS[0];
+  }
+  function cpkMonthWord() {
+    return ui.ym === Core.ymOf(Core.todayStr()) ? '이번 달' : ui.ym.slice(5, 7).replace(/^0/, '') + '월';
+  }
+  function cpkRowOf(d, key) {
+    var row = null;
+    d.rows.forEach(function (r) { if (r.key === key) row = r; });
+    return row;
+  }
+  /* 코웨이 신한 — 전월(이번 달 사용액)이 30만·70만·150만을 넘으면 다음 달 정수기 렌탈료 할인 */
+  function cpkShinhanTier(spend, showRemain) {
+    spend = Core.num(spend);
+    if (spend >= 1500000) return '150만 달성 ✓ 다음 달 정수기 렌탈료 30,000원 할인';
+    if (spend >= 700000) return '다음 달 정수기 렌탈료 17,000원 할인 · 150만까지 ' + Core.money(1500000 - spend) + '원';
+    if (spend >= 300000) return '다음 달 정수기 렌탈료 13,000원 할인 · 70만까지 ' + Core.money(700000 - spend) + '원';
+    return (showRemain ? '30만까지 ' + Core.money(300000 - spend) + '원 남음 · ' : '') + '채우면 다음 달 정수기 렌탈료 13,000원 할인';
+  }
+  /* 카드별 '내 카드' 한 줄 — 기존 실적 데이터(perfData)만 읽어 계산합니다.
+     가계부에 따로 기록되지 않는 카드(롯데 체크·카뱅 체크)는 숫자를 지어내지 않고 안내만 보여 줍니다. */
+  function cpkMine(card, d) {
+    var mw = cpkMonthWord();
+    if (card === 'shinhan') {
+      var r = cpkRowOf(d, 'shinhan');
+      if (!r || !r.method) return { guide: true, t: '가계부에 신한카드 결제수단이 없어 실적을 못 읽었어요' };
+      if (r.goal > 0) {
+        var done = r.spend >= r.goal;
+        return {
+          t: mw + ' 신한카드 ' + Core.money(r.spend) + '원 · ' + (done ? '목표 ' + perfGoalLabel(r.goal) + ' 달성 ✓' : perfGoalLabel(r.goal) + '까지 ' + Core.money(r.remain) + '원 남음'),
+          pct: Math.min(100, r.spend / r.goal * 100), s: cpkShinhanTier(r.spend), done: done
+        };
+      }
+      return { t: mw + ' 신한카드 ' + Core.money(r.spend) + '원', pct: null, s: cpkShinhanTier(r.spend, true) };
+    }
+    if (card === 'samsung') {
+      var s = cpkRowOf(d, 'samsung');
+      if (!s || !s.method) return { guide: true, t: '가계부에 삼성카드 결제수단이 없어 사용액을 못 읽었어요' };
+      return { t: mw + ' 삼성카드 ' + Core.money(s.spend) + '원', pct: null, s: s.spend > 0 ? '실적·한도 조건 없음' : '아직 사용 내역이 없어요' };
+    }
+    if (card === 'lotte') {
+      return { guide: true, t: '남은 통합한도는 롯데카드 앱에서 확인해요',
+        s: '가계부에 따로 기록되지 않는 카드라 자동 계산은 안 돼요' };
+    }
+    if (card === 'kakao') {
+      return { guide: true, t: '남은 혜택은 카카오뱅크 앱에서 확인해요',
+        s: '가계부에 따로 기록되지 않는 카드라 자동 계산은 안 돼요' };
+    }
+    return null;
+  }
+  function cpkTagHtml(tag) {
+    if (!tag) return '';
+    var k = tag.indexOf('~') === 0 ? ' until' : (tag === '제외' ? ' no' : (tag === '실적용' ? ' fit' : ''));
+    return '<span class="cpk-tag' + k + '">' + esc(tag) + '</span>';
+  }
+  function cpkMineHtml(card, d) {
+    var m = cpkMine(card, d);
+    if (!m) return '';
+    var bar = (m.pct != null) ? '<div class="cpk-bar"><i style="width:' + Math.max(2, m.pct).toFixed(1) + '%"></i></div>' : '';
+    return '<div class="cpk-mine' + (m.guide ? ' guide' : '') + '">' +
+      '<div class="cpk-mine-t"><span class="cpk-mine-ic">' + (m.guide ? '안내' : '내 카드') + '</span><span class="cpk-mine-tx num">' + esc(m.t) + '</span></div>' +
+      bar + (m.s ? '<div class="cpk-mine-s num">' + esc(m.s) + '</div>' : '') + '</div>';
+  }
+  function cpkHeroHtml(e, d) {
+    var c = CPK_CARDS[e.card] || { name: e.card, fee: '' };
+    return '<div class="cpk-hero">' +
+      '<div class="cpk-htop"><span class="cpk-rank">1등 추천</span>' + cpkTagHtml(e.tag) + '</div>' +
+      '<div class="cpk-hname">' + esc(c.name) + '</div>' +
+      '<div class="cpk-hfee">' + esc(c.fee) + '</div>' +
+      '<div class="cpk-hmain">' + esc(e.main) + '</div>' +
+      (e.sub ? '<div class="cpk-hsub">' + esc(e.sub) + '</div>' : '') +
+      (e.lines && e.lines.length ? '<ul class="cpk-lines">' + e.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' : '') +
+      cpkMineHtml(e.card, d) +
+      (e.warn ? '<div class="cpk-warn"><b>주의</b><span>' + esc(e.warn) + '</span></div>' : '') +
+      '</div>';
+  }
+  function cpkRowHtml(e, n, d) {
+    var c = CPK_CARDS[e.card] || { name: e.card };
+    var mine = (e.card === 'shinhan' || e.card === 'samsung') ? cpkMine(e.card, d) : null;
+    return '<li class="cpk-row">' +
+      '<span class="cpk-no num">' + n + '</span>' +
+      '<div class="cpk-rbody">' +
+        '<div class="cpk-rtop"><span class="cpk-rname">' + esc(c.name) + '</span>' + cpkTagHtml(e.tag) + '</div>' +
+        '<div class="cpk-rmain">' + esc(e.main) + '</div>' +
+        (e.sub ? '<div class="cpk-rsub">' + esc(e.sub) + '</div>' : '') +
+        (mine && !mine.guide ? '<div class="cpk-rmine num">' + esc(mine.t) + '</div>' : '') +
+        (e.warn ? '<div class="cpk-rwarn"><b>주의</b>' + esc(e.warn) + '</div>' : '') +
+      '</div></li>';
+  }
+  function cardPickerHtml(d) {
+    var cat = cpkCat(ui.cpkCat || CPK_CATS[0].id);
+    var chips = CPK_CATS.map(function (c) {
+      var on = c.id === cat.id;
+      return '<button type="button" class="cpk-chip' + (on ? ' on' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-act="cpkcat" data-v="' + esc(c.id) + '">' + esc(c.label) + '</button>';
+    }).join('');
+    var hero = cpkHeroHtml(cat.ranks[0], d);
+    var rows = cat.ranks.slice(1).map(function (e, i) { return cpkRowHtml(e, i + 2, d); }).join('');
+    return '<section class="box cpk" id="cardPicker" aria-label="결제 카드 추천">' +
+      '<div class="cpk-head"><h3 class="cpk-title">💳 결제 카드 추천</h3>' +
+      '<div class="cpk-lead">쓸 곳을 고르면 유리한 카드 순서로 알려 드려요</div></div>' +
+      '<div class="cpk-chips" role="tablist" aria-label="쓸 곳">' + chips + '</div>' +
+      hero +
+      '<div class="cpk-more">내 다른 카드 비교</div>' +
+      '<ol class="cpk-list">' + rows + '</ol>' +
+      '<div class="cpk-foot">카드사 공개 약관 기준 (2027-01-02 확인) · 실제 혜택은 가맹점 업종·결제 방식에 따라 달라질 수 있어요</div>' +
+      '</section>';
+  }
+
   function perfHeader() {
     return '<div class="box pf-hdr">' +
       '<div class="pf-av">' + perfFace('hdr', 'round') + '</div>' +
@@ -3456,6 +3648,8 @@
       ui.perfSel = 'all';
     }
     var out = ['<div class="perf">'];
+    /* v63: 실적 탭 맨 위 — 결제 카드 추천 */
+    out.push(cardPickerHtml(d));
     out.push(perfHeader());
 
     /* 이번 달 요약 */
@@ -6970,6 +7164,13 @@
       render();
     },
     perfsettings: function () { openPerfSettings(); },
+    /* 💳 v63 결제 카드 추천 — 카테고리 칩 (화면 상태만 바꾸고 DB·기기 저장은 하지 않습니다) */
+    cpkcat: function (v) {
+      if (!v || v === ui.cpkCat) { renderKeep(); return; }
+      ui.cpkCat = v;
+      haptic(8);
+      renderKeep();
+    },
     /* 체크카드 혜택 메모 */
     cardnotes: function () { openCardNotesSheet(); },
     cnadd: function (v, el) {
