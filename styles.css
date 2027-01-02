@@ -1661,3 +1661,81 @@ nav.bottom button.nav .ic{position:relative}
 .ins-cnote li{position:relative;padding:5px 0 5px 12px;font-size:12px;color:var(--ink2);font-weight:600;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
 .ins-cnote li::before{content:'';position:absolute;left:1px;top:12px;width:5px;height:5px;border-radius:50%;background:var(--sage2)}
 .ins-cnote li b{color:var(--ink);font-weight:800}
+
+/* ============================================================
+   💳 v63 결제 카드 추천 (실적 탭 맨 위) — 시안(downloads/card-picker-mockup-v1.png)
+   화이트 + 딥 그린(#2D6A4F) · 심플·모던 · 캐릭터 없음
+   · 실적 탭의 파스텔 핑크 테마(.perf .box) 위에 얹히므로 컨테이너는 .cpk.box로 덮어씁니다.
+   · 글씨 4단계(최대 120%)에서도 넘치지 않게 nowrap은 칩과 작은 배지만, 본문은 줄바꿈됩니다.
+   ============================================================ */
+.cpk.box{background:#fff;border:1px solid #DCE8E1;border-radius:22px;padding:15px 14px 13px;margin:0 0 12px;
+  box-shadow:0 2px 14px rgba(45,106,79,.07);color:#1B2A22}
+.cpk .cpk-head{padding:0 2px}
+.cpk .cpk-title{margin:0;font-size:18px;font-weight:700;letter-spacing:-.4px;line-height:1.25;color:#16281F}
+.cpk .cpk-lead{margin-top:3px;font-size:11.5px;color:#6B7A72;line-height:1.4;word-break:keep-all}
+
+/* 카테고리 칩 — 390~412px 기본 글씨에서 2줄(4+3), 좁거나 큰 글씨에선 자연스럽게 줄바꿈 */
+.cpk .cpk-chips{display:flex;flex-wrap:wrap;gap:6px;margin:11px 0 12px}
+.cpk .cpk-chip{flex:0 0 auto;padding:6px 10px;border-radius:999px;border:1px solid #D6E3DB;background:#fff;color:#37473F;
+  font-size:12.5px;font-weight:700;line-height:1.25;letter-spacing:-.2px;white-space:nowrap;font-family:inherit}
+.cpk .cpk-chip.on{background:#2D6A4F;border-color:#2D6A4F;color:#fff}
+.cpk .cpk-chip:active{transform:scale(.96)}
+.cpk .cpk-chip:focus-visible{outline:2px solid #2D6A4F;outline-offset:2px}
+
+/* 1등 추천 — 히어로 카드 */
+.cpk .cpk-hero{border-radius:18px;border:1px solid #CFE3D6;background:#F3F9F5;padding:13px 13px 12px}
+.cpk .cpk-htop{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:7px}
+.cpk .cpk-rank{display:inline-block;background:#2D6A4F;color:#fff;font-size:11.5px;font-weight:700;letter-spacing:-.2px;
+  padding:3px 10px;border-radius:999px;line-height:1.3;white-space:nowrap}
+.cpk .cpk-tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;line-height:1.35;
+  white-space:nowrap;background:#ECF1EE;color:#4F6759}
+.cpk .cpk-tag.fit{background:#E3F1E9;color:#2D6A4F}
+.cpk .cpk-tag.until{background:#FDF0D9;color:#8A5A1A}
+.cpk .cpk-tag.no{background:#FBEBE6;color:#A14A38}
+.cpk .cpk-hname{font-size:20px;font-weight:700;letter-spacing:-.5px;line-height:1.22;color:#14251C;word-break:keep-all;overflow-wrap:anywhere}
+.cpk .cpk-hfee{margin-top:2px;font-size:11px;color:#6B7A72;line-height:1.35;word-break:keep-all}
+.cpk .cpk-hmain{margin-top:6px;font-size:17.5px;font-weight:700;color:#2D6A4F;letter-spacing:-.4px;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
+.cpk .cpk-hsub{margin-top:2px;font-size:12.5px;color:#52645B;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+.cpk .cpk-lines{list-style:none;margin:9px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.cpk .cpk-lines li{position:relative;padding-left:11px;font-size:12.5px;line-height:1.45;color:#2C3B33;word-break:keep-all;overflow-wrap:anywhere}
+.cpk .cpk-lines li::before{content:'';position:absolute;left:2px;top:.58em;width:4px;height:4px;border-radius:50%;background:#5FA683}
+
+/* 내 카드(동적) — 기존 실적 데이터로 계산한 줄 또는 안내 */
+.cpk .cpk-mine{margin-top:10px;padding:9px 10px;border-radius:13px;background:#fff;border:1px solid #CFE3D6}
+.cpk .cpk-mine.guide{background:#FBFDFC;border-color:#DFEAE4}
+.cpk .cpk-mine-t{display:flex;align-items:flex-start;gap:6px;min-width:0}
+.cpk .cpk-mine-ic{flex:0 0 auto;font-size:10.5px;font-weight:700;color:#fff;background:#2D6A4F;border-radius:6px;
+  padding:1px 6px;line-height:1.5;white-space:nowrap;margin-top:1px}
+.cpk .cpk-mine.guide .cpk-mine-ic{background:#6E8779}
+.cpk .cpk-mine-tx{flex:1;min-width:0;font-size:12.5px;font-weight:700;color:#1E3A2C;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
+.cpk .cpk-bar{height:7px;border-radius:999px;background:#E2EDE7;overflow:hidden;margin-top:7px}
+.cpk .cpk-bar i{display:block;height:100%;border-radius:999px;background:#2D6A4F}
+.cpk .cpk-mine-s{margin-top:5px;font-size:11.5px;color:#5A6E63;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
+
+/* 주의 */
+.cpk .cpk-warn{display:flex;align-items:flex-start;gap:6px;margin-top:9px;padding:7px 9px;border-radius:11px;background:#FFF7EA;border:1px solid #F1DFC0}
+.cpk .cpk-warn b{flex:0 0 auto;font-size:10.5px;font-weight:700;color:#8A5A1A;background:#FBE7C6;border-radius:6px;padding:1px 6px;
+  line-height:1.5;white-space:nowrap;margin-top:1px}
+.cpk .cpk-warn span{flex:1;min-width:0;font-size:11.5px;color:#6E4E17;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
+
+/* 내 다른 카드 비교 (2~4등) */
+.cpk .cpk-more{margin:13px 2px 7px;font-size:12px;font-weight:700;color:#4F6057;letter-spacing:-.2px}
+.cpk .cpk-list{list-style:none;margin:0;padding:0;border:1px solid #E1EBE5;border-radius:16px;overflow:hidden;background:#fff}
+.cpk .cpk-row{display:flex;gap:10px;padding:10px 11px;border-top:1px solid #EAF1ED}
+.cpk .cpk-row:first-child{border-top:0}
+.cpk .cpk-no{flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:#EAF4EE;color:#2D6A4F;display:grid;place-items:center;
+  font-size:12px;font-weight:700;line-height:1;margin-top:1px}
+.cpk .cpk-rbody{flex:1;min-width:0}
+.cpk .cpk-rtop{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cpk .cpk-rname{font-size:13.5px;font-weight:700;color:#172A20;line-height:1.3;letter-spacing:-.2px;word-break:keep-all;overflow-wrap:anywhere}
+.cpk .cpk-rmain{margin-top:2px;font-size:12.5px;font-weight:700;color:#225C43;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+.cpk .cpk-rsub{margin-top:2px;font-size:11.5px;color:#5E6F66;line-height:1.42;word-break:keep-all;overflow-wrap:anywhere}
+.cpk .cpk-rmine{margin-top:3px;font-size:11px;font-weight:700;color:#2D6A4F;line-height:1.42;word-break:keep-all;overflow-wrap:anywhere}
+.cpk .cpk-rwarn{margin-top:4px;font-size:11px;color:#8A5A1A;line-height:1.42;word-break:keep-all;overflow-wrap:anywhere}
+.cpk .cpk-rwarn b{font-weight:700;margin-right:4px}
+.cpk .cpk-foot{margin-top:11px;font-size:10.5px;color:#7A8A81;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
+@media (max-width:359px){
+  .cpk.box{padding:13px 11px 11px}
+  .cpk .cpk-hname{font-size:18px}
+  .cpk .cpk-hmain{font-size:16px}
+}
